@@ -164,12 +164,12 @@ export const faceTex = (grin) => canvasTex(512, 512, (g, w, h) => {
     g.strokeStyle = 'rgba(25,16,10,.9)'; g.lineCap = 'round';
     for (let i = 0; i < 9; i++) { g.lineWidth = (6 - Math.abs(i - 3) * 0.6) * k * 0.6; g.beginPath(); const x0 = cx + s * (20 + i * 5) * k; g.moveTo(x0, (88 - (grin ? 10 : 0) + Math.abs(i - 3) * 0.6) * k); g.lineTo(x0 + s * 6 * k, (86 - (grin ? 12 : 0) + Math.abs(i - 3) * 0.6) * k); g.stroke(); }
     // 눈
-    const ew = (grin ? 17 : 19) * k, eh = (grin ? 14 : 7.5) * k;
-    g.fillStyle = grin ? '#efe9dc' : '#e9e2d6'; g.beginPath(); g.ellipse(ex, ey, ew, eh, 0, 0, 7); g.fill();
+    const ew = (grin ? 19 : 19) * k, eh = (grin ? 17 : 7.5) * k;
+    g.fillStyle = grin ? '#050303' : '#e9e2d6'; g.beginPath(); g.ellipse(ex, ey, ew, eh, 0, 0, 7); g.fill();
     g.save(); g.beginPath(); g.ellipse(ex, ey, ew, eh, 0, 0, 7); g.clip();
-    const ix0 = ex + (grin ? 0 : s * -3 * k), ir = (grin ? 5 : 8.5) * k;
-    const ig = g.createRadialGradient(ix0, ey, 0, ix0, ey, ir); ig.addColorStop(0, '#1a0f08'); ig.addColorStop(0.45, '#3d2617'); ig.addColorStop(1, '#22150c'); g.fillStyle = ig; g.beginPath(); g.arc(ix0, ey, ir, 0, 7); g.fill();
-    g.fillStyle = '#030303'; g.beginPath(); g.arc(ix0, ey, (grin ? 1.8 : 3.8) * k, 0, 7); g.fill();
+    const ix0 = ex + (grin ? s * -4 * k : s * -3 * k), ir = (grin ? 2.2 : 8.5) * k;
+    if (grin) { g.fillStyle = '#f4f0e6'; g.beginPath(); g.arc(ix0, ey, ir, 0, 7); g.fill(); } else { const ig = g.createRadialGradient(ix0, ey, 0, ix0, ey, ir); ig.addColorStop(0, '#1a0f08'); ig.addColorStop(0.45, '#3d2617'); ig.addColorStop(1, '#22150c'); g.fillStyle = ig; g.beginPath(); g.arc(ix0, ey, ir, 0, 7); g.fill(); }
+    if (!grin) { g.fillStyle = '#030303'; g.beginPath(); g.arc(ix0, ey, 3.8 * k, 0, 7); g.fill(); }
     if (!grin) { g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(ix0 + 3 * k, ey - 3 * k, 1.6 * k, 0, 7); g.fill(); }
     g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(ex - ew, ey - eh, ew * 2, eh * 0.5);
     g.restore();
@@ -190,6 +190,7 @@ export const faceTex = (grin) => canvasTex(512, 512, (g, w, h) => {
     g.strokeStyle = '#5a2a26'; g.lineWidth = 1.8 * k; g.beginPath(); g.moveTo(cx - 22 * k, 184.5 * k); g.quadraticCurveTo(cx, 187 * k, cx + 22 * k, 184.5 * k); g.stroke();
     soft(cx, 205 * k, 18 * k, 7 * k, 'rgba(90,50,40,.2)');
   } else {
+    for (const s2 of [-1, 1]) drip(g, cx + s2 * 44 * k, 124 * k, 70 * k, 5 * k, 'rgba(8,0,0,.8)'); // 검은 눈물
     g.fillStyle = '#120303'; g.beginPath(); g.moveTo(cx - 84 * k, 156 * k); g.quadraticCurveTo(cx, 262 * k, cx + 84 * k, 156 * k); g.quadraticCurveTo(cx, 196 * k, cx - 84 * k, 156 * k); g.fill();
     for (let i = -7; i <= 7; i++) { const x = cx + i * 10.5 * k, top = (172 + (1 - Math.abs(i) / 8) * 16) * k; const tg = g.createLinearGradient(0, top, 0, top + 13 * k); tg.addColorStop(0, '#e9dfc6'); tg.addColorStop(1, '#b9a98a'); g.fillStyle = tg; g.beginPath(); g.roundRect ? g.roundRect(x - 4.5 * k, top, 9 * k, 13 * k, 2 * k) : g.rect(x - 4.5 * k, top, 9 * k, 13 * k); g.fill(); }
     for (let i = -6; i <= 6; i++) { const x = cx + i * 10.5 * k, top = (205 + (1 - Math.abs(i) / 7) * 18) * k; g.fillStyle = '#cbbd9e'; g.fillRect(x - 4 * k, top, 8 * k, 9 * k); }
@@ -419,4 +420,101 @@ export const meDecalTex = (seed = 7) => canvasTex(256, 420, (g, w, h) => {
   g.drawImage(half, 0, 0); g.save(); g.translate(w, 0); g.scale(-1, 1); g.drawImage(half, 0, 0); g.restore(); // 오른쪽으로 찍어서 대칭(데칼코마니)
   const cr = g.createLinearGradient(w / 2 - 6, 0, w / 2 + 6, 0); cr.addColorStop(0, 'rgba(0,0,0,0)'); cr.addColorStop(0.5, 'rgba(20,10,10,.6)'); cr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cr; g.fillRect(w / 2 - 6, 0, 12, h);
   g.fillStyle = 'rgba(130,10,10,.85)'; g.font = 'bold 22px "Nanum Pen Script", cursive, sans-serif'; g.fillText('김도윤', 12, h - 14);
+});
+
+// ======================= 무서운 괴물용 텍스처 =======================
+const veins = (g, w, h, n, col, wid = 1.4) => { for (let i = 0; i < n; i++) { let x = R() * w, y = R() * h, a = R() * 6.28; g.strokeStyle = col; for (let k = 0; k < 3; k++) { g.lineWidth = wid * (1 - k * 0.25); g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 6; s++) { a += (R() - 0.5) * 0.9; x += Math.cos(a) * 9; y += Math.sin(a) * 9; g.lineTo(x, y); } g.stroke(); } } };
+const splat = (g, x, y, r, col) => { g.fillStyle = col; g.beginPath(); for (let a = 0; a < 6.3; a += 0.3) { const rr = r * (0.5 + R() * 0.7); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); for (let i = 0; i < 8; i++) { g.beginPath(); g.arc(x + (R() - 0.5) * r * 4, y + (R() - 0.5) * r * 4, 1 + R() * r * 0.25, 0, 7); g.fill(); } };
+const drip = (g, x, y, len, wid, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(x - wid / 2, y); g.lineTo(x + wid / 2, y); g.lineTo(x + wid * 0.3, y + len); g.arc(x, y + len, wid * 0.45, 0, Math.PI); g.lineTo(x - wid * 0.3, y + len); g.fill(); };
+// 시체처럼 창백한 피부 (푸르스름한 핏줄, 멍)
+export const corpseSkinTex = (base = '#c8c3ba') => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  stains(g, w, h, 14, '90,70,110', 0.22, 0.2); stains(g, w, h, 8, '120,110,60', 0.18, 0.25);
+  veins(g, w, h, 16, 'rgba(60,60,110,.35)'); veins(g, w, h, 10, 'rgba(90,30,40,.25)', 1);
+  grain(g, w, h, 18);
+});
+// 피가 튄 블라우스 (국어책 괴물) — 선생님을 해친 흔적
+export const bloodBlouseTex = () => canvasTex(512, 256, (g, w, h) => {
+  g.drawImage(vestWrapTex({ base: '#dcdad2', noTie: true, ribbon: true }).image, 0, 0, w, h);
+  for (let i = 0; i < 14; i++) splat(g, w / 2 + (R() - 0.5) * 160, 30 + R() * 160, 4 + R() * 14, `rgba(${90 + R() * 40},6,8,${0.6 + R() * 0.35})`);
+  for (let i = 0; i < 10; i++) drip(g, w / 2 + (R() - 0.5) * 140, 40 + R() * 80, 30 + R() * 90, 4 + R() * 5, 'rgba(110,8,10,.8)');
+  stains(g, w, h, 10, '60,50,30', 0.25, 0.3); grain(g, w, h, 14);
+});
+// 국어책 삽화 얼굴인데 눈은 텅 빈 검은 구멍, 입은 귀까지 (wide: 찢어져 벌어진 입)
+export const textbookScaryTex = (wide) => canvasTex(512, 512, (g, w, h) => {
+  g.clearRect(0, 0, w, h); const cx = w / 2;
+  for (const s of [-1, 1]) {
+    const ex = cx + s * 70, ey = 228;
+    const eg = g.createRadialGradient(ex, ey, 4, ex, ey, wide ? 46 : 38); eg.addColorStop(0, '#000'); eg.addColorStop(0.75, '#060404'); eg.addColorStop(1, 'rgba(40,0,0,0)');
+    g.fillStyle = eg; g.beginPath(); g.ellipse(ex, ey, wide ? 36 : 30, wide ? 44 : 36, 0, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(ex + s * -6, ey + 6, 3.5, 0, 7); g.fill(); // 바늘 같은 동공
+    for (let k = 0; k < 2; k++) drip(g, ex + (R() - 0.5) * 30, ey + 30, 60 + R() * 90, 6, 'rgba(10,0,0,.85)'); // 검은 눈물
+    g.strokeStyle = '#151515'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx + s * 40, 168); g.quadraticCurveTo(cx + s * 70, 150, cx + s * 104, 178); g.stroke();
+    g.fillStyle = 'rgba(235,100,115,.42)'; g.beginPath(); g.ellipse(cx + s * 108, 300, 30, 15, 0, 0, 7); g.fill(); // 교과서 같은 볼터치 (더 기괴하게)
+  }
+  if (!wide) {
+    g.strokeStyle = '#1a0606'; g.lineWidth = 4; g.beginPath(); g.moveTo(cx - 150, 282); g.quadraticCurveTo(cx, 372, cx + 150, 282); g.stroke(); // 귀까지 이어진 웃는 입
+    g.fillStyle = '#e9e1cc'; for (let i = -8; i <= 8; i++) { const x = cx + i * 15, y = 282 + (1 - (i / 8) ** 2) * 44; g.beginPath(); g.moveTo(x - 5, y - 1); g.lineTo(x + 5, y - 1); g.lineTo(x, y + 9); g.fill(); }
+  } else {
+    g.fillStyle = '#140202'; g.beginPath(); g.moveTo(cx - 170, 270); g.quadraticCurveTo(cx, 500, cx + 170, 270); g.quadraticCurveTo(cx, 330, cx - 170, 270); g.fill();
+    g.fillStyle = '#e9e1cc'; for (let i = -10; i <= 10; i++) { const x = cx + i * 15, t = 1 - (i / 10) ** 2; g.beginPath(); g.moveTo(x - 6, 284 + t * 40); g.lineTo(x + 6, 284 + t * 40); g.lineTo(x, 306 + t * 44); g.fill(); g.beginPath(); g.moveTo(x - 6, 300 + t * 150); g.lineTo(x + 6, 300 + t * 150); g.lineTo(x, 280 + t * 140); g.fill(); }
+    for (let i = 0; i < 6; i++) drip(g, cx + (R() - 0.5) * 220, 320 + R() * 60, 40 + R() * 80, 5, 'rgba(120,6,8,.85)');
+  }
+}, { aniso: 8 });
+// 체육 괴물: 새까만 얼굴에 빛나는 큰 눈과 찢어진 입 (불을 받지 않고 스스로 빛남)
+export const voidFaceTex = () => canvasTex(512, 512, (g, w, h) => {
+  g.clearRect(0, 0, w, h); const cx = w / 2;
+  for (const s of [-1, 1]) {
+    const ex = cx + s * 78, ey = 205;
+    const gr = g.createRadialGradient(ex, ey, 0, ex, ey, 70); gr.addColorStop(0, 'rgba(255,250,235,1)'); gr.addColorStop(0.55, 'rgba(240,235,215,1)'); gr.addColorStop(0.62, 'rgba(160,20,20,.9)'); gr.addColorStop(0.8, 'rgba(80,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(ex, ey, 64, 70, s * 0.15, 0, 7); g.fill();
+    g.fillStyle = '#000'; g.beginPath(); g.arc(ex - s * 8, ey + 4, 7, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(170,20,20,.8)'; g.lineWidth = 1.5; for (let k = 0; k < 9; k++) { g.beginPath(); const a = R() * 6.28; g.moveTo(ex + Math.cos(a) * 52, ey + Math.sin(a) * 56); g.lineTo(ex + Math.cos(a) * 26, ey + Math.sin(a) * 28); g.stroke(); } // 핏발
+  }
+  g.fillStyle = 'rgba(40,0,0,.9)'; g.beginPath(); g.moveTo(cx - 210, 300); g.quadraticCurveTo(cx, 470, cx + 210, 300); g.quadraticCurveTo(cx, 360, cx - 210, 300); g.fill();
+  g.fillStyle = '#efe8d6'; for (let i = -13; i <= 13; i++) { const x = cx + i * 15, t = 1 - (i / 13) ** 2; g.beginPath(); g.moveTo(x - 6, 312 + t * 34); g.lineTo(x + 6, 312 + t * 34); g.lineTo(x, 340 + t * 40); g.fill(); g.beginPath(); g.moveTo(x - 6, 318 + t * 120); g.lineTo(x + 6, 318 + t * 120); g.lineTo(x, 296 + t * 112); g.fill(); }
+}, { aniso: 8 });
+// 공 괴물: 공이 되어 버린 머리 (뒤집힌 흰자, 비명 지르는 입, 꿰맨 자국)
+export const ballScaryTex = (seed = 0) => canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = ['#c9a080', '#d8b494', '#bf9373'][seed % 3]; g.fillRect(0, 0, w, h);
+  stains(g, w, h, 12, '110,40,40', 0.25, 0.2); veins(g, w, h, 14, 'rgba(80,40,80,.3)');
+  g.strokeStyle = 'rgba(40,10,10,.85)'; g.lineWidth = 3; for (const x of [w * 0.12, w * 0.62]) { g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 40, h * 0.3, x - 40, h * 0.7, x, h); g.stroke(); for (let y = 10; y < h; y += 14) { g.beginPath(); g.moveTo(x - 7, y); g.lineTo(x + 7, y + 4); g.stroke(); } } // 꿰맨 자국
+  const cx = w * 0.37;
+  for (const s of [-1, 1]) { g.fillStyle = '#f2ead8'; g.beginPath(); g.ellipse(cx + s * 32, 96, 20, 14, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(160,20,20,.5)'; g.beginPath(); g.ellipse(cx + s * 32, 104, 18, 6, 0, 0, 7); g.fill(); g.fillStyle = '#3a2010'; g.beginPath(); g.arc(cx + s * 32, 84, 6, 0, Math.PI); g.fill(); } // 뒤집힌 눈
+  g.fillStyle = '#140404'; g.beginPath(); g.ellipse(cx, 168, 30, 44, 0, 0, 7); g.fill();
+  g.fillStyle = '#e6dcc4'; for (let i = -2; i <= 2; i++) { g.fillRect(cx + i * 10 - 4, 126, 8, 12); g.fillRect(cx + i * 10 - 4, 200, 8, 10); }
+  for (let i = 0; i < 4; i++) drip(g, cx + (R() - 0.5) * 60, 200, 30 + R() * 30, 4, 'rgba(110,8,8,.8)');
+  grain(g, w, h, 16);
+});
+// 거대한 손: 연필 빗금 + 핏줄 + 마디 주름이 있는 죽은 피부
+export const handSkinTex = () => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#c3c9a6'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 220; i++) { g.strokeStyle = `rgba(25,30,20,${0.08 + R() * 0.22})`; g.lineWidth = 1; g.beginPath(); const x = R() * w, y = R() * h; g.moveTo(x, y); g.lineTo(x + 16, y + 22); g.stroke(); }
+  veins(g, w, h, 12, 'rgba(50,60,90,.45)', 2.2); veins(g, w, h, 8, 'rgba(90,40,50,.3)', 1.2);
+  g.strokeStyle = 'rgba(30,25,15,.55)'; g.lineWidth = 1.3; for (let i = 0; i < 26; i++) { const y = R() * h, x = R() * w; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 10, y - 4, x + 22, y); g.stroke(); } // 주름
+  stains(g, w, h, 10, '80,70,40', 0.25, 0.2); grain(g, w, h, 16);
+});
+// 과학실 괴물: 얼룩지고 탄 실험복
+export const stainedCoatTex = () => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#e4e2da'; g.fillRect(0, 0, w, h);
+  stains(g, w, h, 18, '40,50,80', 0.35, 0.18); stains(g, w, h, 10, '90,60,20', 0.3, 0.2);
+  for (let i = 0; i < 6; i++) { const x = R() * w, y = R() * h; const gr = g.createRadialGradient(x, y, 0, x, y, 22); gr.addColorStop(0, 'rgba(20,10,0,.9)'); gr.addColorStop(0.6, 'rgba(80,40,10,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - 22, y - 22, 44, 44); } // 탄 자국
+  for (let i = 0; i < 10; i++) drip(g, R() * w, R() * h * 0.6, 20 + R() * 60, 4, 'rgba(30,40,70,.6)');
+  grain(g, w, h, 12);
+});
+// 비명 지르는 얼굴 모양의 연기 (녹아 버린 희생자)
+export const smokeFaceTex = (seed = 0) => canvasTex(128, 128, (g, w, h) => {
+  g.clearRect(0, 0, w, h);
+  for (let i = 0; i < 16; i++) { const x = w / 2 + (R() - 0.5) * 50, y = h / 2 + (R() - 0.5) * 50, r = 20 + R() * 26; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(200,200,205,.35)'); gr.addColorStop(1, 'rgba(200,200,205,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+  g.globalCompositeOperation = 'destination-out';
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + s * 15, h / 2 - 10, 8, 11, s * 0.3, 0, 7); g.fill(); }
+  g.beginPath(); g.ellipse(w / 2, h / 2 + 20, 10, 16 + (seed % 3) * 3, 0, 0, 7); g.fill();
+});
+// 학생주임: 피처럼 붉은 잉크가 흘러내리는 '벌점' 도장
+export const stampBloodTex = () => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#d9d2bd'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#9e0c14'; g.lineWidth = 16; g.beginPath(); g.arc(w / 2, h / 2, 100, 0, 7); g.stroke();
+  g.fillStyle = '#9e0c14'; g.font = 'bold 76px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('벌점', w / 2, h / 2 - 4);
+  for (let i = 0; i < 10; i++) drip(g, 40 + R() * (w - 80), h / 2 + R() * 60, 30 + R() * 70, 6, 'rgba(140,8,14,.9)');
+  for (let i = 0; i < 300; i++) { g.fillStyle = 'rgba(217,210,189,.9)'; g.fillRect(R() * w, R() * h, 2, 2); }
 });

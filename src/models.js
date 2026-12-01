@@ -46,7 +46,7 @@ const taper = (r1, r2, len, mat, segs = 14) => { const m = mesh(new THREE.Cylind
 const ball = (r, mat) => mesh(new THREE.SphereGeometry(r, 14, 10), mat);
 export function makeHuman(o = {}) {
   const g = new THREE.Group();
-  const s = (o.height || 1.72) / 1.72, legL = 0.84 * s * (o.legMul || 1), armM = (o.armMul || 1) * s, girl = !!o.girl;
+  const s = (o.height || 1.72) / 1.72, legL = 0.84 * s * (o.legMul || 1), armM = (o.armMul || 1) * s, girl = !!o.girl, th = o.thin || 1, nk = (o.neckLen || 0) * s;
   const skin = o.skinMat || M.skin(), sleeve = o.sleeveMat || M.shirt();
   const torsoM = o.torsoMat || once('vestWrap', () => std({ map: TX.vestWrapTex(), roughness: 0.92 }));
   const lowerM = o.lowerMat || (girl ? once('skirtM', () => std({ map: TX.checkPantsTex(), color: 0x7b86a8, roughness: 0.85, side: THREE.DoubleSide })) : M.pants());
@@ -54,11 +54,12 @@ export function makeHuman(o = {}) {
   const shoeM = o.shoeMat || M.shoeBlk(), soleM = M.shoeWht();
   const hipY = legL + 0.05 * s;
   const legs = [], knees = [];
+  const upper = new THREE.Group(); upper.position.y = hipY; g.add(upper); // 허리 위 (구부정하게 숙일 수 있다)
   for (const sd of [-1, 1]) {
     const hip = new THREE.Group(); hip.position.set(sd * 0.095 * s, hipY, 0); g.add(hip);
-    hip.add(ball(0.088 * s, legM)); const th = taper(0.088 * s, 0.062 * s, legL * 0.5, legM); hip.add(th);
+    hip.add(ball(0.088 * s * th, legM)); hip.add(taper(0.088 * s * th, 0.062 * s * th, legL * 0.5, legM));
     const knee = new THREE.Group(); knee.position.y = -legL * 0.5; hip.add(knee);
-    knee.add(ball(0.06 * s, girl ? sockM : legM)); knee.add(taper(0.06 * s, 0.045 * s, legL * 0.47, girl ? sockM : legM));
+    knee.add(ball(0.06 * s * th, girl ? sockM : legM)); knee.add(taper(0.06 * s * th, 0.045 * s * th, legL * 0.47, girl ? sockM : legM));
     const foot = new THREE.Group(); foot.position.y = -legL * 0.49; knee.add(foot);
     foot.add(mesh(new RoundedBoxGeometry(0.1 * s, 0.075 * s, 0.26 * s, 3, 0.03 * s), shoeM, 0, -0.01, 0.045 * s));
     foot.add(mesh(new RoundedBoxGeometry(0.105 * s, 0.028 * s, 0.27 * s, 2, 0.012 * s), soleM, 0, -0.045 * s, 0.045 * s));
@@ -69,27 +70,27 @@ export function makeHuman(o = {}) {
   // 몸통: 허리는 가늘고 가슴·어깨 쪽이 넓은 모양 (회전체)
   const tw = girl ? 0.9 : 1;
   const prof = [[0.13, 0], [0.128, 0.06], [0.135, 0.16], [0.155, 0.28], [0.17, 0.38], [0.172, 0.45], [0.155, 0.51], [0.1, 0.55], [0.055, 0.565]].map(([r, y]) => new THREE.Vector2(r * s * tw, y * s));
-  const torso = mesh(new THREE.LatheGeometry(prof, 28, Math.PI, Math.PI * 2), torsoM, 0, hipY + 0.04 * s, 0); torso.scale.z = 0.66; g.add(torso);
-  const topY = hipY + 0.04 * s + 0.55 * s;
-  for (const sd of [-1, 1]) { const c = box(0.075 * s, 0.03 * s, 0.05 * s, sleeve, sd * 0.045 * s, topY + 0.015 * s, 0.05 * s); c.rotation.z = sd * -0.55; g.add(c); } // 칼라
-  g.add(mesh(new THREE.CylinderGeometry(0.048 * s, 0.054 * s, 0.11 * s, 14), skin, 0, topY + 0.045 * s, 0));
+  const torso = mesh(new THREE.LatheGeometry(prof, 28, Math.PI, Math.PI * 2), torsoM, 0, 0.04 * s, 0); torso.scale.set(th, 1, 0.66 * th); upper.add(torso);
+  const topY = 0.04 * s + 0.55 * s;
+  for (const sd of [-1, 1]) { const c = box(0.075 * s, 0.03 * s, 0.05 * s, sleeve, sd * 0.045 * s, topY + 0.015 * s, 0.05 * s); c.rotation.z = sd * -0.55; upper.add(c); } // 칼라
+  upper.add(mesh(new THREE.CylinderGeometry(0.046 * s * th, 0.054 * s * th, 0.11 * s + nk, 14), skin, 0, topY + 0.045 * s + nk / 2, 0));
   // 팔
   const arms = [], elbows = [];
   for (const sd of [-1, 1]) {
-    const sh = new THREE.Group(); sh.position.set(sd * 0.19 * s * tw, topY - 0.055 * s, 0); sh.rotation.z = sd * 0.07; g.add(sh);
-    sh.add(ball(0.058 * s, sleeve)); sh.add(taper(0.056 * s, 0.046 * s, 0.29 * armM, sleeve));
+    const sh = new THREE.Group(); sh.position.set(sd * 0.19 * s * tw * th, topY - 0.055 * s, 0); sh.rotation.z = sd * 0.07; upper.add(sh);
+    sh.add(ball(0.058 * s * th, sleeve)); sh.add(taper(0.056 * s * th, 0.046 * s * th, 0.29 * armM, sleeve));
     const el = new THREE.Group(); el.position.y = -0.29 * armM; el.rotation.x = -0.12; sh.add(el);
-    el.add(ball(0.046 * s, sleeve)); el.add(taper(0.045 * s, 0.034 * s, 0.25 * armM, sleeve));
-    const hand = new THREE.Group(); hand.position.y = -0.25 * armM; el.add(hand);
+    el.add(ball(0.046 * s * th, sleeve)); el.add(taper(0.045 * s * th, 0.034 * s * th, 0.25 * armM, sleeve));
+    const hand = new THREE.Group(); hand.position.y = -0.25 * armM; hand.scale.setScalar(o.handMul || 1); el.add(hand);
     hand.add(ball(0.032 * s, skin)); hand.add(mesh(new RoundedBoxGeometry(0.075 * s, 0.085 * s, 0.03 * s, 2, 0.012 * s), skin, 0, -0.05 * s, 0));
-    const fl = o.claws ? 0.12 : 0.065;
+    const fl = o.claws ? 0.13 : (o.fingerLen || 0.065);
     for (let f = 0; f < 4; f++) { const fx = (-0.027 + f * 0.018) * s; const fg = mesh(new THREE.CapsuleGeometry(0.0085 * s, fl * s, 3, 6), skin, fx, -0.1 * s - fl * s / 2, 0.004); fg.rotation.x = 0.15; hand.add(fg);
       if (o.claws) { const n = mesh(new THREE.ConeGeometry(0.008 * s, 0.07 * s, 6), once('nail', () => std({ color: 0x1a1414, roughness: 0.3 })), fx, -0.1 * s - fl * s - 0.04 * s, 0.01); n.rotation.x = Math.PI; hand.add(n); } }
-    const th = mesh(new THREE.CapsuleGeometry(0.01 * s, 0.045 * s, 3, 6), skin, sd * -0.04 * s, -0.045 * s, 0.015 * s); th.rotation.z = sd * 0.6; hand.add(th);
+    const thb = mesh(new THREE.CapsuleGeometry(0.01 * s, 0.045 * s, 3, 6), skin, sd * -0.04 * s, -0.045 * s, 0.015 * s); thb.rotation.z = sd * 0.6; hand.add(thb);
     arms.push(sh); elbows.push(el);
   }
   // 머리: 두개골 + 턱 + 귀 + 코 + 얼굴(눈썹·눈·입은 그림)
-  const head = new THREE.Group(); head.position.set(0, topY + 0.19 * s, 0.005 * s); g.add(head);
+  const head = new THREE.Group(); head.position.set(0, topY + 0.19 * s + nk, 0.005 * s); upper.add(head);
   const hs = s * (o.headMul || 1);
   const skull = mesh(new THREE.SphereGeometry(0.105 * hs, 28, 20), o.headMat || skin); skull.scale.set(0.9, 1.06, 1); head.add(skull);
   const jaw = mesh(new THREE.SphereGeometry(0.08 * hs, 20, 14), o.headMat || skin, 0, -0.06 * hs, 0.018 * hs); jaw.scale.set(0.95, 0.72, 0.92); head.add(jaw);
@@ -98,7 +99,7 @@ export function makeHuman(o = {}) {
     const nose = mesh(new THREE.SphereGeometry(0.016 * hs, 10, 8), skin, 0, -0.02 * hs, 0.1 * hs); nose.scale.set(0.9, 1.3, 1); head.add(nose);
   }
   const faceN = o.faceTex || TX.faceTex(false), faceG = o.faceTexG || TX.faceTex(true);
-  const faceMat = std({ map: faceN, transparent: true, roughness: 0.6, depthWrite: false });
+  const faceMat = o.faceBasic ? new THREE.MeshBasicMaterial({ map: faceN, transparent: true, depthWrite: false }) : std({ map: faceN, transparent: true, roughness: 0.6, depthWrite: false });
   const face = mesh(new THREE.SphereGeometry(0.1065 * hs, 28, 20, Math.PI / 2 - 0.95, 1.9, 0.68, 1.55), faceMat, 0, 0, 0, false); face.scale.copy(skull.scale); head.add(face);
   if (o.hair !== false) {
     const hairM = o.hairColor ? std({ color: o.hairColor, roughness: 0.55 }) : M.hair();
@@ -106,43 +107,52 @@ export function makeHuman(o = {}) {
     const hair = mesh(new THREE.SphereGeometry(0.116 * hs, 28, 18, Math.PI / 2 + 1.05, Math.PI * 2 - 2.1, 0, back), hairM); hair.scale.set(girl ? 1.0 : 0.93, 1.1, 1.05); hair.position.set(0, 0.008 * hs, -0.006 * hs); head.add(hair);
     const fringe = mesh(new THREE.SphereGeometry(0.1165 * hs, 24, 12, Math.PI / 2 - 1.1, 2.2, 0, 1.0), hairM); fringe.scale.copy(hair.scale); fringe.position.set(0, 0.008 * hs, -0.002); head.add(fringe);
     if (girl) for (const sd of [-1, 1]) { const side = mesh(new THREE.SphereGeometry(0.117 * hs, 14, 10, Math.PI / 2 + sd * 1.15 - 0.22, 0.44, 0.9, 1.35), hairM); side.scale.copy(hair.scale); side.position.y = 0.008 * hs; head.add(side); }
+    if (o.strands) for (let i = 0; i < o.strands; i++) { // 얼굴 앞으로 축 늘어진 머리카락 가닥
+      const a = (i % 2 ? 1 : -1) * (0.55 + Math.random() * 0.9), len = (0.14 + Math.random() * 0.2) * hs; /* 얼굴 양옆으로 (눈은 가리지 않게) */ const st = mesh(new THREE.CylinderGeometry(0.0035 * hs, 0.0012 * hs, len, 5), hairM, Math.sin(a) * 0.1 * hs, 0.03 * hs - len / 2, Math.cos(a) * 0.1 * hs + 0.012); st.rotation.z = (Math.random() - 0.5) * 0.25; head.add(st); }
   }
   if (o.glasses) { const gm = once('glass', () => std({ color: 0x111111, roughness: 0.3, metalness: 0.6 })); for (const sx of [-1, 1]) head.add(mesh(new THREE.TorusGeometry(0.024 * hs, 0.0035 * hs, 6, 16), gm, sx * 0.04 * hs, 0.01 * hs, 0.1 * hs, false)); head.add(box(0.028 * hs, 0.004, 0.004, gm, 0, 0.012 * hs, 0.104 * hs)); }
   if (o.ribbon) { const rm = std({ color: 0xb01828, roughness: 0.5 }); for (const sx of [-1, 1]) { const b = box(0.07 * hs, 0.05 * hs, 0.02, rm, sx * 0.04 * hs, 0.03 * hs, -0.118 * hs); b.rotation.z = sx * 0.4; head.add(b); } }
   if (o.cast) { const cm = std({ color: 0xf2f2ee, roughness: 0.9 }); elbows[0].add(taper(0.06 * s, 0.05 * s, 0.24 * armM, cm)); }
-  g.userData = { legs, knees, arms, elbows, head, faceMat, faceN, faceG, faceY: head.position.y, hipY };
+  if (o.hunch) upper.rotation.x = o.hunch;
+  g.userData = { legs, knees, arms, elbows, head, upper, faceMat, faceN, faceG, faceY: hipY + head.position.y, hipY, skull };
   return g;
 }
 export function makeStudent(o = {}) { return makeHuman(o); }
 // 앉은 자세
 export function sit(st) { const u = st.userData; for (const h of u.legs) h.rotation.x = -Math.PI / 2; for (const k of u.knees) k.rotation.x = Math.PI / 2; for (const a of u.arms) a.rotation.x = -0.75; for (const e of u.elbows || []) e.rotation.x = -0.6; st.position.y -= u.hipY - 0.47; }
 
-// ===== 국어책 괴물: 국어 교과서 표지 속 단발머리 여학생. 팔이 아주 길고 손톱이 날카롭다 =====
+// ===== 국어책 괴물: 국어 교과서 표지 속 단발머리 여학생이 뒤틀린 모습.
+// 시체처럼 창백한 피부, 피가 튄 블라우스, 바닥까지 끌리는 아주 긴 팔과 칼 같은 손톱, 길게 늘어난 목, 텅 빈 검은 눈, 귀까지 찢어진 입
 export function makeTextbookGirl() {
-  const g = makeHuman({ girl: true, ribbon: true, hairColor: 0x0d0a0a, height: 1.8, armMul: 1.85, claws: true, headMul: 1.12,
-    torsoMat: once('girlTop', () => std({ map: TX.vestWrapTex({ base: '#e9e8e2', noTie: true, ribbon: true }), roughness: 0.85 })),
-    faceTex: TX.textbookFaceTex(false), faceTexG: TX.textbookFaceTex(true), noFaceParts: true });
-  for (const a of g.userData.arms) a.rotation.z *= 0.4;
-  g.userData.faceY = g.userData.head.position.y;
+  const corpse = once('corpse', () => std({ map: TX.corpseSkinTex(), roughness: 0.7 }));
+  const g = makeHuman({ girl: true, ribbon: true, hairColor: 0x060404, height: 1.95, armMul: 2.5, claws: true, headMul: 1.15, thin: 0.78, neckLen: 0.16, hunch: 0.32, strands: 10, handMul: 1.35,
+    skinMat: corpse, legMat: corpse, sleeveMat: once('bloodSleeve', () => std({ map: TX.bloodBlouseTex(), roughness: 0.85 })),
+    torsoMat: once('girlTopB', () => std({ map: TX.bloodBlouseTex(), roughness: 0.85 })),
+    lowerMat: once('skirtDark', () => std({ map: TX.checkPantsTex(), color: 0x3a4058, roughness: 0.9, side: THREE.DoubleSide })),
+    faceTex: TX.textbookScaryTex(false), faceTexG: TX.textbookScaryTex(true), noFaceParts: true });
+  const u = g.userData;
+  for (const a of u.arms) a.rotation.z *= 0.3;
+  u.head.rotation.z = 0.55; // 목이 옆으로 꺾여 있다
+  u.scary = 'girl';
   return g;
 }
 
 // ===== 데칼코마니: 본체는 거대한 손. 복도를 따라 긴 팔을 끌고 기어 다닌다 =====
 export function makeGiantHand() {
   const g = new THREE.Group();
-  const skin = once('handSkin', () => std({ map: TX.sketchSkinTex(), color: 0xd2dab4, roughness: 0.85 }));
+  const skin = once('handSkin', () => std({ map: TX.handSkinTex(), roughness: 0.8 }));
   const palm = mesh(new RoundedBoxGeometry(0.85, 0.2, 0.8, 4, 0.08), skin, 0, 0, 0); g.add(palm);
   const fingers = [];
-  const fx = [-0.31, -0.105, 0.105, 0.31], fl = [0.5, 0.62, 0.6, 0.45];
+  const fx = [-0.31, -0.105, 0.105, 0.31], fl = [0.78, 0.95, 0.92, 0.7]; // 사람 손보다 훨씬 긴 손가락
   for (let i = 0; i < 4; i++) {
     let parent = new THREE.Group(); parent.position.set(fx[i], 0, 0.38); g.add(parent); const base = parent;
     const segs = [];
     for (let k = 0; k < 3; k++) {
       const len = fl[i] * [0.45, 0.32, 0.25][k], r = 0.075 - k * 0.012;
-      const seg = capsule(r, len, skin, 0, 0, len / 2); seg.rotation.x = Math.PI / 2; parent.add(seg);
+      const seg = capsule(r, len, skin, 0, 0, len / 2); seg.rotation.x = Math.PI / 2; parent.add(seg); parent.add(mesh(new THREE.SphereGeometry(r * 1.25, 10, 8), skin)); // 불룩한 마디
       const nx = new THREE.Group(); nx.position.set(0, 0, len + r * 0.6); parent.add(nx); segs.push(parent); parent = nx;
     }
-    const nail = mesh(new THREE.BoxGeometry(0.09, 0.02, 0.08), once('handNail', () => std({ color: 0x9a9a80, roughness: 0.4 })), 0, 0.05, -0.02); parent.add(nail);
+    const nail = mesh(new THREE.ConeGeometry(0.045, 0.2, 8), once('handNail', () => std({ color: 0x6a6040, roughness: 0.35 })), 0, 0.02, 0.06); nail.rotation.x = Math.PI / 2; nail.scale.set(1, 1, 0.35); parent.add(nail); // 누렇고 긴 손톱
     fingers.push({ base, segs });
   }
   const th = new THREE.Group(); th.position.set(0.45, 0, 0.02); th.rotation.y = 0.9; g.add(th);
@@ -150,6 +160,7 @@ export function makeGiantHand() {
   const th2 = new THREE.Group(); th2.position.set(0, 0, 0.3); th.add(th2); const t2 = capsule(0.07, 0.2, skin, 0, 0, 0.1); t2.rotation.x = Math.PI / 2; th2.add(t2);
   const wrist = capsule(0.24, 0.5, skin, 0, 0.02, -0.55); wrist.rotation.x = Math.PI / 2; g.add(wrist);
   g.scale.setScalar(1.9); // 거대한 손
+  for (let i = 0; i < 4; i++) { const t = mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.5, 6), skin, fx[i] * 0.8, 0.09, -0.1); t.rotation.x = Math.PI / 2 - 0.12; g.add(t); } // 손등 힘줄
   g.userData = { fingers, thumb: [th, th2], skin, faceY: 0.15 };
   return g;
 }
@@ -167,51 +178,75 @@ export function makeScience() {
   const glass = once('glassM', () => new THREE.MeshPhysicalMaterial({ color: 0xcfe6ee, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
   const liquid = once('liqM', () => std({ color: 0x1f2a44, roughness: 0.1, transparent: true, opacity: 0.85 })); // 교복 색 액체
   const steel = M.steel();
-  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; const l = cyl(0.018, 0.018, 1.05, steel, Math.cos(a) * 0.22, 0.5, Math.sin(a) * 0.22, 8); l.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25); g.add(l); }
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; const l = cyl(0.014, 0.02, 1.25, steel, Math.cos(a) * 0.3, 0.55, Math.sin(a) * 0.3, 8); l.rotation.set(Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45); g.add(l); } // 거미 다리처럼 벌어진 삼발이
   const ring = mesh(new THREE.TorusGeometry(0.2, 0.015, 8, 24), steel, 0, 1.0, 0); ring.rotation.x = Math.PI / 2; g.add(ring);
   g.add(mesh(new THREE.SphereGeometry(0.17, 20, 14), glass, 0, 1.15, 0)); g.add(mesh(new THREE.SphereGeometry(0.15, 16, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std({ color: 0x8ab0d8, transparent: true, opacity: 0.7 }), 0, 1.15, 0)); // 알코올램프
   g.add(cyl(0.03, 0.03, 0.08, std({ color: 0x777 }), 0, 1.33, 0));
   const flame = mesh(new THREE.ConeGeometry(0.05, 0.22, 12), new THREE.MeshBasicMaterial({ color: 0xffa640, transparent: true, opacity: 0.9 }), 0, 1.48, 0, false); g.add(flame);
   const inner = mesh(new THREE.ConeGeometry(0.025, 0.12, 10), new THREE.MeshBasicMaterial({ color: 0x6aa8ff }), 0, 1.43, 0, false); g.add(inner);
   const light = new THREE.PointLight(0xff9a40, 1.6, 4, 2); light.position.set(0, 1.5, 0); g.add(light);
-  const coat = mesh(new THREE.CylinderGeometry(0.33, 0.42, 1.05, 24, 1, true, 0.35, Math.PI * 2 - 0.7), std({ color: 0xeeeeea, roughness: 0.8, side: THREE.DoubleSide }), 0, 1.4, 0); g.add(coat);
-  g.add(mesh(new THREE.CylinderGeometry(0.36, 0.33, 0.12, 24, 1, true), std({ color: 0xeeeeea, roughness: 0.8, side: THREE.DoubleSide }), 0, 1.95, 0)); // 깃
+  const coatM = once('coatS', () => std({ map: TX.stainedCoatTex(), roughness: 0.85, side: THREE.DoubleSide }));
+  const coat = mesh(new THREE.CylinderGeometry(0.33, 0.46, 1.15, 24, 1, true, 0.35, Math.PI * 2 - 0.7), coatM, 0, 1.35, 0); g.add(coat);
+  g.add(mesh(new THREE.CylinderGeometry(0.36, 0.33, 0.12, 24, 1, true), coatM, 0, 1.95, 0)); // 깃
   const flask = mesh(new THREE.CylinderGeometry(0.07, 0.32, 0.55, 28, 1, true), glass, 0, 2.2, 0); g.add(flask);
   g.add(mesh(new THREE.CylinderGeometry(0.06, 0.27, 0.32, 24), liquid, 0, 2.08, 0));
   g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.25, 16, 1, true), glass, 0, 2.6, 0));
+  const hairBall = new THREE.Group(); hairBall.position.set(0.05, 2.05, 0.02); g.add(hairBall); // 녹지 않고 남은 머리카락 뭉치
+  const hm = std({ color: 0x0e0a08, roughness: 0.7 }); hairBall.add(mesh(new THREE.SphereGeometry(0.07, 10, 8), hm, 0, 0, 0, false));
+  for (let i = 0; i < 18; i++) { const st = mesh(new THREE.CylinderGeometry(0.004, 0.001, 0.12 + Math.random() * 0.1, 4), hm, 0, 0, 0, false); st.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); st.translateY(0.06); hairBall.add(st); }
+  for (let i = 0; i < 8; i++) g.add(mesh(new THREE.SphereGeometry(0.015 + Math.random() * 0.015, 6, 5), glass, (Math.random() - 0.5) * 0.3, 1.95 + Math.random() * 0.2, (Math.random() - 0.5) * 0.2, false)); // 기포
+  const smokes = []; for (let i = 0; i < 3; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.smokeFaceTex(i), transparent: true, depthWrite: false, opacity: 0 })); sp.position.set(0, 2.8, 0); sp.scale.setScalar(0.5); g.add(sp); smokes.push({ sp, t: i / 3 }); } // 비명 지르는 얼굴 모양의 연기
   const arms = [];
   for (const sx of [-1, 1]) { const sh = new THREE.Group(); sh.position.set(sx * 0.36, 1.85, 0); g.add(sh); const tube = cyl(0.045, 0.045, 0.75, glass, 0, -0.4, 0, 12); sh.add(tube); sh.add(cyl(0.04, 0.04, 0.35, liquid, 0, -0.62, 0, 10)); sh.add(mesh(new THREE.SphereGeometry(0.045, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), glass, 0, -0.77, 0)); arms.push(sh); }
   const pud = mesh(new THREE.CircleGeometry(1.1, 28), std({ color: 0x1a2236, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.9, depthWrite: false }), 0, 0.006, 0, false); pud.rotation.x = -Math.PI / 2; g.add(pud);
-  g.userData = { flame, inner, light, arms, faceY: 2.2 };
+  g.userData = { flame, inner, light, arms, smokes, hairBall, faceY: 2.2 };
   return g;
 }
 
-// ===== 체육 괴물: 평범한 체육 선생님 몸·복장, 아주 큰 키에 긴 팔다리·큰 손, 그림자 진 얼굴에 큰 눈과 찢어질 듯한 입, 빨간 호루라기 =====
+// ===== 체육 괴물: 체육 선생님 몸·복장인데 2.5m 키에 구부정하고, 무릎까지 오는 긴 팔과 거대한 손.
+// 얼굴은 새까만 그림자 속에 스스로 빛나는 핏발 선 눈과 귀까지 찢어진 이빨투성이 입, 빨간 호루라기. 한 손엔 '공'이 된 머리들이 든 그물
 export function makePE() {
   const tr = once('trackW', () => std({ map: TX.trackWrapTex(), roughness: 0.8 }));
-  const g = makeHuman({ height: 2.3, armMul: 1.45, legMul: 1.05, headMul: 1.05, torsoMat: tr, sleeveMat: tr, lowerMat: tr, shoeMat: M.shoeWht(), hairColor: 0x0a0a0a,
-    headMat: once('shadowHead', () => std({ color: 0x0b0b0c, roughness: 0.9 })), faceTex: TX.shadowFaceTex(), noFaceParts: true });
-  const u = g.userData; u.faceMat.map = TX.shadowFaceTex(); u.faceMat.transparent = false;
-  const wh = box(0.05, 0.025, 0.05, std({ color: 0xd01818, roughness: 0.3 }), 0, -0.055, 0.115); u.head.add(wh); // 빨간 호루라기
-  u.head.add(cyl(0.003, 0.003, 0.25, std({ color: 0x222 }), 0.03, -0.18, 0.08, 6));
-  for (const a of u.arms) a.scale.set(1.25, 1, 1.25); // 큰 손
+  const dead = once('peSkin', () => std({ map: TX.corpseSkinTex('#b8a898'), roughness: 0.7 }));
+  const g = makeHuman({ height: 2.5, armMul: 1.75, legMul: 1.08, headMul: 1.12, thin: 0.82, neckLen: 0.1, hunch: 0.38, handMul: 1.7, fingerLen: 0.11,
+    torsoMat: tr, sleeveMat: tr, lowerMat: tr, shoeMat: M.shoeWht(), skinMat: dead, hairColor: 0x050505,
+    headMat: once('voidHead', () => new THREE.MeshBasicMaterial({ color: 0x000000 })), faceTex: TX.voidFaceTex(), faceBasic: true, noFaceParts: true });
+  const u = g.userData;
+  u.faceMat.depthWrite = false;
+  const wh = box(0.055, 0.03, 0.06, new THREE.MeshBasicMaterial({ color: 0xd01414 }), 0, -0.07, 0.125); u.head.add(wh); // 빨간 호루라기 (어둠 속에서도 보인다)
+  u.head.add(cyl(0.003, 0.003, 0.32, std({ color: 0x222 }), 0.03, -0.22, 0.09, 6));
+  // 그물 속 '공'들 (공 괴물이 된 학생들의 머리)
+  const net = new THREE.Group(); net.position.set(0, -0.32, 0.05); u.elbows[0].children[2] ? u.elbows[0].add(net) : u.arms[0].add(net);
+  net.position.y = -0.62;
+  for (let i = 0; i < 4; i++) { const b = mesh(new THREE.SphereGeometry(0.11, 18, 12), std({ map: TX.ballScaryTex(i), roughness: 0.6 }), (i % 2 - 0.5) * 0.2, -0.12 - Math.floor(i / 2) * 0.2, (i % 2) * 0.05); b.rotation.y = i * 1.7; net.add(b); }
+  const netM = mesh(new THREE.SphereGeometry(0.26, 10, 8), std({ color: 0xcccccc, wireframe: true }), 0, -0.22, 0.02, false); netM.scale.set(1, 1.15, 0.8); net.add(netM);
+  u.scary = 'pe';
   return g;
 }
-// ===== 학생주임 (뒤틀린 교칙): 머리 대신 커다란 '벌점' 도장, 한 손엔 몽둥이 =====
+// ===== 학생주임 (뒤틀린 교칙): 머리 대신 붉은 잉크가 피처럼 흘러내리는 '벌점' 도장, 못이 박힌 몽둥이, 구부정한 거구
 export function makeHak() {
-  const suit = once('suitW', () => std({ map: TX.suitWrapTex(), roughness: 0.8 })), dark = once('suitD', () => std({ color: 0x2b2d33, roughness: 0.8 }));
-  const g = makeHuman({ height: 2.05, armMul: 1.2, torsoMat: suit, sleeveMat: dark, lowerMat: dark, hair: false, noFaceParts: true, headMat: once('stampH', () => std({ color: 0x5a3a20, roughness: 0.7 })) });
+  const suit = once('suitW', () => std({ map: TX.suitWrapTex(), roughness: 0.8 })), dark = once('suitD', () => std({ color: 0x23252b, roughness: 0.8 }));
+  const g = makeHuman({ height: 2.2, armMul: 1.4, thin: 1.15, hunch: 0.3, handMul: 1.4, torsoMat: suit, sleeveMat: dark, lowerMat: dark, hair: false, noFaceParts: true,
+    skinMat: once('hakSkin', () => std({ map: TX.corpseSkinTex('#a8968a'), roughness: 0.7 })), headMat: once('stampH', () => std({ color: 0x5a3a20, roughness: 0.7 })) });
   const u = g.userData; u.head.clear();
-  u.head.add(cyl(0.05, 0.06, 0.22, std({ color: 0x6a4424, roughness: 0.6 }), 0, 0.02, 0, 16)); // 도장 손잡이
-  const face = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 32), [std({ color: 0x8a1010, roughness: 0.6 }), std({ map: TX.stampTex(), roughness: 0.7 }), std({ color: 0x8a1010 })], 0, -0.14, 0.02); face.rotation.x = Math.PI / 2; u.head.add(face);
-  const band = box(0.13, 0.06, 0.13, std({ color: 0xc01818, roughness: 0.6 }), 0, -0.1, 0); u.arms[0].add(band); // 학생부 완장
-  const stick = cyl(0.016, 0.02, 0.9, std({ color: 0x7a5530, roughness: 0.6 }), 0, -0.45, 0.04, 8); u.elbows[1].children[2] ? u.elbows[1].add(stick) : u.arms[1].add(stick); stick.position.y = -0.55; stick.rotation.x = 0.3;
-  u.faceY = u.head.position.y - 0.14;
+  u.head.add(cyl(0.06, 0.07, 0.26, std({ color: 0x5a3820, roughness: 0.6 }), 0, 0.03, 0, 16)); // 도장 손잡이
+  u.head.add(mesh(new THREE.SphereGeometry(0.075, 14, 10), std({ color: 0x5a3820, roughness: 0.6 }), 0, 0.17, 0));
+  const face = mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.09, 32), [std({ color: 0x7a0c10, roughness: 0.5 }), std({ map: TX.stampBloodTex(), roughness: 0.55 }), std({ color: 0x7a0c10 })], 0, -0.15, 0.03); face.rotation.x = Math.PI / 2 - 0.2; u.head.add(face);
+  for (let i = 0; i < 7; i++) { const d = mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.12 + Math.random() * 0.25, 6), std({ color: 0x8a0a10, roughness: 0.2 }), (Math.random() - 0.5) * 0.3, -0.3 - Math.random() * 0.1, 0.1 + Math.random() * 0.03); u.head.add(d); } // 흘러내리는 잉크
+  u.arms[0].add(box(0.14, 0.07, 0.14, std({ color: 0xc01818, roughness: 0.6 }), 0, -0.1, 0)); // 학생부 완장
+  const stick = new THREE.Group(); stick.position.set(0, -0.3, 0.05); stick.rotation.x = 0.35; u.elbows[1].add(stick);
+  stick.add(cyl(0.022, 0.03, 1.15, std({ color: 0x6a4626, roughness: 0.7 }), 0, -0.55, 0, 8));
+  for (let i = 0; i < 9; i++) { const n = mesh(new THREE.ConeGeometry(0.008, 0.07, 5), M.steel(), Math.cos(i * 2.4) * 0.03, -0.75 - i * 0.04, Math.sin(i * 2.4) * 0.03); n.rotation.set(Math.sin(i * 2.4) * 1.5, 0, -Math.cos(i * 2.4) * 1.5); stick.add(n); } // 박힌 못
+  stick.add(mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.3, 8), std({ color: 0x6a0a0a, roughness: 0.3 }), 0, -0.95, 0)); // 핏자국
+  u.faceY = u.hipY + u.head.position.y - 0.15; u.scary = 'hak';
   return g;
 }
-export function makeBall(seed) {
+export function makeBall(seed) { // 공이 되어 버린 학생의 머리: 꿰맨 자국, 뒤집힌 눈, 비명 지르는 입, 머리카락
   const g = new THREE.Group();
-  const b = mesh(new THREE.SphereGeometry(0.24, 24, 16), std({ map: TX.ballFaceTex(seed), roughness: 0.6 }), 0, 0.24, 0); g.add(b);
+  const b = mesh(new THREE.SphereGeometry(0.24, 28, 20), std({ map: TX.ballScaryTex(seed), roughness: 0.55 }), 0, 0.24, 0); g.add(b);
+  const hairM = once('ballHair', () => std({ color: 0x140e0a, roughness: 0.6 }));
+  const cap = mesh(new THREE.SphereGeometry(0.245, 20, 10, 0, Math.PI * 2, 0, 0.9), hairM); b.add(cap); cap.rotation.x = -0.5;
+  for (let i = 0; i < 10; i++) { const st = mesh(new THREE.CylinderGeometry(0.008, 0.002, 0.18, 4), hairM, (Math.random() - 0.5) * 0.25, 0.2, -0.1 + (Math.random() - 0.5) * 0.2); st.rotation.set(-0.8 + Math.random() * 0.5, 0, (Math.random() - 0.5) * 0.8); b.add(st); }
   g.userData = { ball: b, faceY: 0.24 };
   return g;
 }

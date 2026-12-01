@@ -947,6 +947,8 @@ function updateTalk(dt) {
   }
   if (lastTalk && Math.hypot(lastTalk.px - P.x, lastTalk.py - P.y) > 2.2) lastTalk = null;
 }
+// 갑자기 경련하듯 꺾이는 움직임
+function twitch(m, dt) { m.tw = (m.tw || 0) - dt; if (m.tw <= 0 && Math.random() < dt * 0.7) m.tw = 0.18 + Math.random() * 0.25; return m.tw > 0 ? Math.sin(tAll * 55 + m.nid) * 0.35 : 0; }
 // ===== 데칼코마니: 본체는 거대한 손. 바닥을 손가락으로 기어 다니고, 팔은 어둠 속까지 길게 이어진다 =====
 const _v = new THREE.Vector3(), _u = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion();
 function placeDecal(m, md, dt) {
@@ -955,7 +957,7 @@ function placeDecal(m, md, dt) {
     md.position.copy(fold.grip); md.lookAt(fold.hingeMid); MD.curlHand(md, tAll, false, Math.min(1, fold.t * 3));
   } else {
     md.position.set(m.x * S, 0.3 + (m.state === 'hunt' ? Math.abs(Math.sin(tAll * 14)) * 0.2 : 0), m.y * S);
-    md.rotation.set(0, Math.atan2(m.fx, m.fy), 0); MD.curlHand(md, tAll * (m.state === 'hunt' ? 2.2 : 0.8), true, 0);
+    md.rotation.set(0, Math.atan2(m.fx, m.fy), 0); MD.curlHand(md, tAll * (m.state === 'hunt' ? 2.2 : 0.8) + twitch(m, dt) * 3, true, Math.max(0, twitch(m, 0) * 1.5));
   }
   // 팔: 지나온 길을 따라 이어진다
   const wrist = md.localToWorld(_v.set(0, 0.05, -0.8)).clone();
@@ -1123,12 +1125,18 @@ function frame() {
       const md = m.model; md.position.set(m.x * S, 0, m.y * S);
       const tr = Math.atan2(m.fx, m.fy); md.rotation.y += (((tr - md.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 6);
       if (m.kind === 'doll') placeDecal(m, md, dt);
-      else if (m.kind === 'monitor') { MD.animateWalk(md, tAll, m.state === 'chase' ? 11 : 4, m.state === 'chase' ? 0.7 : 0.35); md.userData.head.rotation.z = m.state === 'chase' ? 0.3 : Math.sin(tAll * 1.3) * 0.15; if (m.state === 'chase') for (const a of md.userData.arms) a.rotation.x = -1.2 + Math.sin(tAll * 11) * 0.3; }
-      else if (m.kind === 'hak') { MD.animateWalk(md, tAll, 7, 0.5); md.userData.arms[1].rotation.x = -0.6 + Math.sin(tAll * 7) * 0.5; }
-      else if (m.kind === 'sci') { const u = md.userData, lock = m.state === 'lock', off = m.state === 'retreat'; const fl = off ? 0.05 : lock ? 1 + m.lockT * 0.9 : 1 + Math.sin(tAll * 9) * 0.1; u.flame.scale.set(fl, fl * (lock ? 1.6 : 1), fl); u.inner.visible = !off; u.light.intensity = off ? 0 : lock ? 3 + m.lockT * 2 : 1.6; if (lock) { u.arms[1].rotation.x = -1.4; } else { u.arms[1].rotation.x = Math.sin(tAll) * 0.1; } md.position.y = Math.abs(Math.sin(tAll * 3)) * 0.03; }
-      else if (m.kind === 'pe') { md.userData.head.rotation.z = Math.sin(tAll * 0.8) * 0.2; md.userData.arms[1].rotation.x = whistled ? -2.4 : -0.1; }
+      else if (m.kind === 'monitor') { // 국어책 괴물: 뚝뚝 끊기는 움직임, 꺾인 목, 바닥에 끌리는 팔 → 쫓을 땐 손톱을 앞으로
+        const u = md.userData, ch = m.state === 'chase', tq = Math.floor(tAll * (ch ? 10 : 6)) / (ch ? 10 : 6), tw = twitch(m, dt);
+        MD.animateWalk(md, tq, ch ? 11 : 3.5, ch ? 0.75 : 0.3); u.head.rotation.set(0.1 + tw * 0.4, tw, 0.55 + Math.sin(tq * 1.7) * 0.2 + tw);
+        u.upper.rotation.x = (ch ? 0.55 : 0.32) + Math.sin(tq * 3) * 0.04;
+        for (const a of u.arms) a.rotation.x = ch ? -1.25 + Math.sin(tq * 14 + a.position.x * 9) * 0.25 : 0.25 + Math.sin(tq * 2 + a.position.x * 5) * 0.08;
+        for (const e of u.elbows) e.rotation.x = ch ? -0.3 + tw : -0.05; }
+      else if (m.kind === 'hak') { const u = md.userData, tw = twitch(m, dt); MD.animateWalk(md, Math.floor(tAll * 8) / 8, 6, 0.55); u.arms[1].rotation.x = -0.9 + Math.sin(tAll * 6) * 0.7; u.head.rotation.set(tw * 0.5, 0, Math.sin(tAll * 1.3) * 0.15 + tw); u.upper.rotation.x = 0.3 + Math.abs(Math.sin(tAll * 3)) * 0.08; }
+      else if (m.kind === 'sci') { const u = md.userData; for (const sm of u.smokes) { sm.t += dt * 0.3; if (sm.t > 1) sm.t -= 1; sm.sp.position.set(Math.sin(sm.t * 6 + sm.sp.id) * 0.15, 2.75 + sm.t * 1.1, 0); sm.sp.material.opacity = Math.sin(sm.t * Math.PI) * 0.75; sm.sp.scale.setScalar(0.35 + sm.t * 0.5); } u.hairBall.rotation.y += dt * 0.6; u.hairBall.position.y = 2.05 + Math.sin(tAll * 1.3) * 0.04;
+        const lock = m.state === 'lock', off = m.state === 'retreat'; const fl = off ? 0.05 : lock ? 1 + m.lockT * 0.9 : 1 + Math.sin(tAll * 9) * 0.1; u.flame.scale.set(fl, fl * (lock ? 1.6 : 1), fl); u.inner.visible = !off; u.light.intensity = off ? 0 : lock ? 3 + m.lockT * 2 : 1.6; if (lock) { u.arms[1].rotation.x = -1.4; } else { u.arms[1].rotation.x = Math.sin(tAll) * 0.1; } md.position.y = Math.abs(Math.sin(tAll * 3)) * 0.03; }
+      else if (m.kind === 'pe') { const u = md.userData, tw = twitch(m, dt); u.head.rotation.set(tw * 0.6, Math.sin(tAll * 0.6) * 0.3, 0.35 + Math.sin(tAll * 0.8) * 0.25 + tw); u.arms[1].rotation.x = whistled ? -2.4 : 0.05 + Math.sin(tAll * 1.1) * 0.06; u.arms[0].rotation.x = 0.05 + Math.sin(tAll * 0.9 + 1) * 0.08; u.upper.rotation.x = 0.38 + Math.sin(tAll * 0.7) * 0.05; }
       else if (m.kind === 'ball') { md.userData.ball.rotation.set(0, 0, 0); md.rotation.y = Math.atan2(m.fx, m.fy); md.userData.ball.rotation.x = m.roll || 0; md.position.y = Math.abs(Math.sin(tAll * 9 + m.x)) * 0.25; }
-      else { MD.animateWalk(md, tAll, 13, 0.8); md.userData.head.lookAt(camera.position); }
+      else { MD.animateWalk(md, tAll, 13, 0.8); md.userData.head.lookAt(camera.position); md.userData.head.rotateZ(0.5 + twitch(m, dt) * 2); for (const a of md.userData.arms) a.rotation.x = -0.6 + Math.sin(tAll * 20 + a.position.x * 9) * 0.6; } // 거울에서 나온 나: 팔을 휘저으며 달려온다
     }
     const baseFov = innerWidth < innerHeight ? 80 : 70, wantFov = (mir.st === 'stare' || mir.st === 'grin') && alive ? baseFov * 0.55 : baseFov;
     if (Math.abs(camera.fov - wantFov) > 0.1) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * (wantFov < camera.fov ? 1.2 : 5)); camera.updateProjectionMatrix(); }
