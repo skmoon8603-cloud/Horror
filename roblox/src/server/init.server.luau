@@ -607,7 +607,7 @@ buildFloor = function(n, withFade)
 	G.nextBc = t + Config.GRACE + rng:NextNumber(25, 45)
 	G.nextWhistle = t + Config.GRACE + 6
 	if L.has.bell then
-		setPhase("break", Config.GRACE + 30)
+		setPhase("break", Config.GRACE + Config.BREAK_TIME)
 	else
 		setPhase("none", 0)
 	end
@@ -735,16 +735,14 @@ AI.kor = function(m, dt)
 		m.spd = 0
 		return
 	end
-	local target = nearest(m, function(ps)
-		return not inClass(ps)
-	end)
+	local target = nearest(m)
 	if target then
 		setState(m, "hunt")
-		chase(m, dt, target, 15.5 * diff(), okKor)
+		chase(m, dt, target, 15.5 * diff(), okAny)
 		tryKill(m, target, "kor", 3.6)
 	else
 		setState(m, "idle")
-		wander(m, dt, 5, okKor, hallPick)
+		wander(m, dt, 5, okAny, hallPick)
 	end
 end
 
@@ -1086,39 +1084,24 @@ local function startClass()
 	setPhase("class", Config.CLASS_TIME)
 	Net:FireAllClients("bell", { phase = "class" })
 	local L = G.L
-	-- 교실마다 국어 선생님 질문
-	for _, r in ipairs(L.rooms) do
-		if r.type == "class" then
-			local inside = {}
-			for _, ps in ipairs(alivePlayers()) do
-				local pr = roomOfTile(ps.tx, ps.ty)
-				if pr == r and Grid.tile(L, ps.tx, ps.ty) == Grid.FLOOR then
-					table.insert(inside, ps)
-				end
-			end
-			if #inside > 0 and #r.doors > 0 then
-				local dd = r.doors[1]
-				local m = spawnMonster("kor", dd.x, dd.y, "quiz")
-				local center = Grid.toWorld(math.floor((r.x0 + r.x1) / 2), math.floor((r.y0 + r.y1) / 2))
-				faceTo(m, center)
-				m.yaw = m.yawT
-				local qi = rng:NextInteger(1, #Config.QUIZ)
-				local Q = Config.QUIZ[qi]
-				local q = { m = m, correct = Q.c, answers = {}, deadline = now() + 11, players = inside, center = center }
-				G.quizzes[m.id] = q
-				for _, ps in ipairs(inside) do
-					Net:FireClient(ps.plr, "quiz", { q = Q.q, a = Q.a, deadline = q.deadline, mid = m.id })
-				end
-			end
-		end
-	end
-	-- 복도를 배회하는 국어 선생님
-	local n = 1 + math.floor(G.floor / 25)
+	-- 국어 선생님이 학생마다 하나씩, 보이지 않는 곳에서 나타나 쫓아온다
+	local alive = alivePlayers()
+	local n = math.clamp(#alive, 1, 2 + math.floor(G.floor / 25))
 	for i = 1, n do
-		local x = i % 2 == 1 and L.W - 3 or 2
-		local m = spawnMonster("kor", x, 11, "idle")
+		local ps = alive[(i - 1) % math.max(1, #alive) + 1]
+		local x, y
+		if ps then
+			x, y = randomTile(function(xx, yy)
+				local dd = horizDist(Grid.toWorld(xx, yy), ps.pos)
+				return okAny(xx, yy) and dd > 22 and dd < 48 and not Grid.los(L, xx, yy, ps.tx, ps.ty)
+			end)
+		end
+		if not x then
+			x, y = (i % 2 == 1) and L.W - 3 or 2, 11
+		end
+		local m = spawnMonster("kor", x, y, "idle")
 		m.data.hunter = true
-		m.data.wakeAt = now() + 3
+		m.data.wakeAt = now() + 1
 	end
 end
 

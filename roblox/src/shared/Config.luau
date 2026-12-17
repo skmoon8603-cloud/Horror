@@ -8,7 +8,7 @@ C.MAX_FLOOR = 100
 C.CHECKPOINT_EVERY = 10
 
 C.BREAK_TIME = 50 -- 쉬는 시간(초)
-C.CLASS_TIME = 40 -- 수업 시간(초)
+C.CLASS_TIME = 10 -- 수업 시간(초)
 C.GRACE = 8 -- 층 시작 후 괴물이 움직이기 전 시간
 
 C.WALK = 11
@@ -36,7 +36,7 @@ C.SOUNDS = {
 C.RULES = {
 	bell = {
 		title = "수업 종",
-		text = "종이 울리면 반드시 교실 안에 들어가 있을 것.\n수업 중 복도에 있는 학생은 국어 선생님이 데려간다.\n국어 선생님의 질문에는 바르게 대답할 것.",
+		text = "수업 종이 울리면 국어 선생님이 학생들을 쫓아온다.\n수업 시간(10초)이 끝날 때까지 도망치거나 사물함에 숨을 것.",
 	},
 	decal = {
 		title = "벽의 그림",
