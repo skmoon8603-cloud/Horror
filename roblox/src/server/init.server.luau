@@ -658,7 +658,7 @@ local function okKor(x, y)
 	if not r or r.type == "stair" or r.type == "exit" then
 		return false
 	end
-	if r.type == "class" and Grid.tile(G.L, x, y) ~= Grid.DOOR then
+	if r.type == "class" then
 		return false
 	end
 	return true
@@ -674,7 +674,7 @@ local function okRoom(room)
 end
 local function inClass(ps)
 	local r = roomOfTile(ps.tx, ps.ty)
-	return r and r.type == "class" and Grid.tile(G.L, ps.tx, ps.ty) == Grid.FLOOR
+	return r ~= nil and r.type == "class"
 end
 local function hallPick()
 	return randomTile(function(x, y)
@@ -735,14 +735,16 @@ AI.kor = function(m, dt)
 		m.spd = 0
 		return
 	end
-	local target = nearest(m)
+	local target = nearest(m, function(ps)
+		return not inClass(ps)
+	end)
 	if target then
 		setState(m, "hunt")
-		chase(m, dt, target, 15.5 * diff(), okAny)
+		chase(m, dt, target, 15.5 * diff(), okKor)
 		tryKill(m, target, "kor", 3.6)
 	else
 		setState(m, "idle")
-		wander(m, dt, 5, okAny, hallPick)
+		wander(m, dt, 5, okKor, hallPick)
 	end
 end
 
@@ -1093,7 +1095,7 @@ local function startClass()
 		if ps then
 			x, y = randomTile(function(xx, yy)
 				local dd = horizDist(Grid.toWorld(xx, yy), ps.pos)
-				return okAny(xx, yy) and dd > 22 and dd < 48 and not Grid.los(L, xx, yy, ps.tx, ps.ty)
+				return okKor(xx, yy) and dd > 22 and dd < 48 and not Grid.los(L, xx, yy, ps.tx, ps.ty)
 			end)
 		end
 		if not x then

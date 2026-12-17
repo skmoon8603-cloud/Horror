@@ -276,7 +276,7 @@ end
 handlers.bell = function(d)
 	bell(d.phase)
 	if d.phase == "class" then
-		hud:bigText("수업 종이 울렸다! 국어 선생님이 온다. 숨어!", Color3.fromRGB(255, 60, 60), 3)
+		hud:bigText("수업 종이 울렸다! 교실로 들어가!", Color3.fromRGB(255, 60, 60), 3)
 	else
 		hud:bigText("쉬는 시간", Color3.fromRGB(200, 255, 200), 2)
 	end
