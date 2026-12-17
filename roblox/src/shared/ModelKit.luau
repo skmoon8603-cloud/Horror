@@ -630,81 +630,191 @@ local function newObj(kind, R)
 	return o
 end
 
+
+-- ============================================================
+-- 국어 괴물: 블렌더로 만든 메시 모델 (선택). ReplicatedStorage.KorMesh 가 있으면 그걸 쓰고,
+-- 없으면 아래의 파트 모델로 대신한다.
+-- ============================================================
+local KOR_BONE = {
+	Head = "head", Torso = "spine",
+	UpArmL = "shL", UpArmR = "shR", ForeArmL = "elL", ForeArmR = "elR",
+	UpLegL = "hipL", UpLegR = "hipR", LoLegL = "knL", LoLegR = "knR",
+}
+local KOR_MAT = {
+	skin = { rgb(200, 198, 190), SMOOTH }, mask = { rgb(214, 212, 204), SMOOTH },
+	gray = { rgb(60, 60, 58), SMOOTH }, black = { rgb(4, 4, 5), SMOOTH }, hair = { rgb(10, 10, 13), SMOOTH },
+	white = { rgb(232, 232, 226), FABRIC }, navy = { rgb(30, 42, 84), FABRIC }, red = { rgb(105, 26, 32), FABRIC },
+	shoe = { rgb(56, 28, 16), SMOOTH }, nail = { rgb(140, 140, 130), SMOOTH },
+}
+local KOR_HEIGHT = 8.0 -- 괴물 키 (스터드)
+
+local function loadKorMesh()
+	local ok, src = pcall(function()
+		return game:GetService("ReplicatedStorage"):FindFirstChild("KorMesh")
+	end)
+	if not ok or not src then
+		return nil
+	end
+	local list = {}
+	local minY, maxY = math.huge, -math.huge
+	local tx, tz, tn = 0, 0, 0
+	for _, d in ipairs(src:GetDescendants()) do
+		if d:IsA("BasePart") then
+			local g, m = string.match(d.Name, "^(%a+)__(%a+)")
+			if g and KOR_BONE[g] and KOR_MAT[m] then
+				table.insert(list, { p = d, g = g, m = m })
+				local cf, sz = d.CFrame, d.Size
+				for sx = -1, 1, 2 do
+					for sy = -1, 1, 2 do
+						for sz2 = -1, 1, 2 do
+							local c = cf * Vector3.new(sx * sz.X / 2, sy * sz.Y / 2, sz2 * sz.Z / 2)
+							minY = math.min(minY, c.Y)
+							maxY = math.max(maxY, c.Y)
+						end
+					end
+				end
+				if g == "Torso" then
+					tx += d.Position.X
+					tz += d.Position.Z
+					tn += 1
+				end
+			end
+		end
+	end
+	if #list < 10 or tn == 0 or maxY - minY < 0.01 then
+		warn("[KorMesh] 파트 이름을 못 찾았어요 (Head__hair 같은 이름이어야 해요). 기본 모델을 씁니다.")
+		return nil
+	end
+	return {
+		list = list,
+		k = KOR_HEIGHT / (maxY - minY),
+		origin = Vector3.new(tx / tn, minY, tz / tn),
+		flip = src:GetAttribute("FlipZ") == true,
+	}
+end
+
+local function attachKorMesh(R, mm)
+	for _, b in ipairs(R.bones) do
+		b.world = (b.parent and b.parent.world or CFrame.new()) * b.rest
+	end
+	local rot = mm.flip and CFrame.Angles(0, PI, 0) or CFrame.new()
+	for _, e in ipairs(mm.list) do
+		local mp = e.p:Clone()
+		for _, c in ipairs(mp:GetChildren()) do
+			c:Destroy()
+		end
+		if mp:IsA("MeshPart") then
+			mp.TextureID = ""
+		end
+		local info = KOR_MAT[e.m]
+		mp.Color = info[1]
+		mp.Material = info[2]
+		mp.Anchored = true
+		mp.CanCollide = false
+		mp.CanTouch = false
+		mp.CanQuery = false
+		mp.Size = e.p.Size * mm.k
+		local pos = rot:VectorToWorldSpace(e.p.Position - mm.origin) * mm.k
+		local desired = CFrame.new(pos) * rot.Rotation * e.p.CFrame.Rotation
+		local bone = KOR_BONE[e.g]
+		R:attach(bone, mp, R.by[bone].world:Inverse() * desired)
+	end
+end
+
 -- ============================================================
 -- 국어 괴물
 -- ============================================================
 local function buildKor()
 	local R = Rig.new("국어 괴물")
-	local o = skel(R, { thigh = 1.6, shin = 1.65, torso = 2.0, neck = 0.8, upper = 1.95, fore = 1.95, shW = 0.82, hipW = 0.36 })
+	local mm = loadKorMesh()
+	local dims = { thigh = 1.6, shin = 1.65, torso = 2.0, neck = 0.8, upper = 1.95, fore = 1.95, shW = 0.82, hipW = 0.36 }
+	if mm then
+		-- 메시의 관절 위치(블렌더 미터)에 뼈대를 맞춘다
+		local k = mm.k
+		local hip = 1.02 * k
+		local T = (1.90 * k - hip - 0.1) / 0.91
+		dims = { hip = hip, thigh = 0.44 * k, shin = 0.53 * k, torso = T, neck = 2.20 * k - (hip + 0.1 + T), upper = 0.62 * k, fore = 0.70 * k, shW = 0.19 * k, hipW = 0.09 * k }
+	end
+	local o = skel(R, dims)
 	local PALE = rgb(228, 226, 219)
 	local LIMB = rgb(170, 168, 160)
 	local NAVY = rgb(34, 46, 86)
 	local WHITE = rgb(236, 236, 230)
 	local HAIR = rgb(12, 12, 14)
-	-- 치마 (주름)
-	R:ell("pelvis", V(1.5, 0.7, 1.1), rgb(105, 26, 32), CF(0, 0.05, 0), FABRIC)
-	R:cylY("pelvis", 0.55, 1.55, rgb(105, 26, 32), CF(0, -0.25, 0), FABRIC)
-	R:cylY("pelvis", 0.55, 1.8, rgb(96, 22, 28), CF(0, -0.75, 0), FABRIC)
-	for i = 0, 11 do
-		local a = i / 12 * PI * 2
-		R:box("pelvis", V(0.05, 1.05, 0.05), rgb(58, 10, 14), CF(sin(a) * 0.86, -0.55, cos(a) * 0.86) * ANG(cos(a) * 0.12, 0, -sin(a) * 0.12))
+	local fCalm, fScream, jaw
+	if mm then
+		attachKorMesh(R, mm)
+	else
+		-- 치마 (주름)
+		R:ell("pelvis", V(1.5, 0.7, 1.1), rgb(105, 26, 32), CF(0, 0.05, 0), FABRIC)
+		R:cylY("pelvis", 0.55, 1.55, rgb(105, 26, 32), CF(0, -0.25, 0), FABRIC)
+		R:cylY("pelvis", 0.55, 1.8, rgb(96, 22, 28), CF(0, -0.75, 0), FABRIC)
+		for i = 0, 11 do
+			local a = i / 12 * PI * 2
+			R:box("pelvis", V(0.05, 1.05, 0.05), rgb(58, 10, 14), CF(sin(a) * 0.86, -0.55, cos(a) * 0.86) * ANG(cos(a) * 0.12, 0, -sin(a) * 0.12))
+		end
+		-- 몸통: 남색 니트 조끼 + 흰 블라우스
+		R:ell("spine", V(1.42, 2.15, 0.95), NAVY, CF(0, 1.0, 0), FABRIC)
+		R:ell("chest", V(1.75, 0.75, 0.98), WHITE, CF(0, 0.75, 0), FABRIC)
+		R:box("chest", V(0.42, 0.62, 0.05), WHITE, CF(0, 0.5, -0.47))
+		R:box("chest", V(0.13, 0.55, 0.06), rgb(20, 20, 28), CF(0, 0.45, -0.5))
+		R:wedge("chest", V(0.1, 0.32, 0.45), WHITE, CF(-0.2, 0.95, -0.38) * ANG(0, PI / 2, 0.4))
+		R:wedge("chest", V(0.1, 0.32, 0.45), WHITE, CF(0.2, 0.95, -0.38) * ANG(0, -PI / 2, -0.4))
+		-- 조끼 흰 테두리
+		R:box("chest", V(0.05, 0.75, 0.04), WHITE, CF(-0.24, 0.35, -0.49) * ANG(0, 0, -0.3))
+		R:box("chest", V(0.05, 0.75, 0.04), WHITE, CF(0.24, 0.35, -0.49) * ANG(0, 0, 0.3))
+		-- 목 (길다)
+		R:ell("neck", V(0.32, 1.1, 0.32), PALE, CF(0, 0.35, 0))
+		-- 머리
+		R:ell("head", V(1.4, 1.6, 1.36), PALE, CF(0, 0.75, 0))
+		R:ell("head", V(1.56, 1.78, 1.46), HAIR, CF(0, 0.82, 0.13))
+		R:ell("head", V(0.42, 1.6, 1.0), HAIR, CF(-0.66, 0.5, 0.02))
+		R:ell("head", V(0.42, 1.6, 1.0), HAIR, CF(0.66, 0.5, 0.02))
+		R:ell("head", V(1.48, 0.62, 0.75), HAIR, CF(0, 1.28, -0.36))
+		for i = -2, 2 do
+			R:ell("head", V(0.24, 0.42, 0.18), HAIR, CF(i * 0.27, 1.05 + abs(i) * 0.03, -0.62))
+		end
+		-- 머리카락 가닥
+		for i = 1, 7 do
+			local x = (i - 4) * 0.2
+			R:box("head", V(0.04, 1.2 + rand() * 0.8, 0.04), HAIR, CF(x, -0.25 - rand() * 0.3, 0.3 - abs(x) * 0.3) * ANG(rand() * 0.2, 0, (rand() - 0.5) * 0.3))
+		end
+		-- 분홍 리본
+		R:ell("head", V(0.3, 0.3, 0.3), rgb(190, 30, 80), CF(0.42, 1.62, 0.05))
+		R:ell("head", V(0.75, 0.5, 0.28), rgb(220, 50, 105), CF(0.05, 1.7, 0.05) * ANG(0, 0, 0.35))
+		R:ell("head", V(0.75, 0.5, 0.28), rgb(220, 50, 105), CF(0.8, 1.62, 0.05) * ANG(0, 0, -0.45))
+		-- 얼굴 (두 장: 평소 / 비명)
+		fCalm = canvas(R, "head", 1.3, 1.75, CF(0, 0.62, -0.7), { name = "FaceCalm" })
+		faceKorCalm(fCalm)
+		fScream = canvas(R, "head", 1.3, 1.75, CF(0, 0.62, -0.7), { name = "FaceScream" })
+		faceKorScream(fScream)
+		jaw = R:ell("head", V(1.0, 1.25, 0.55), rgb(3, 0, 0), CF(0, -0.2, -0.32))
+		-- 팔: 퍼프 소매 + 비정상적으로 긴 회색 팔
+		for _, s in ipairs({ "L", "R" }) do
+			R:ell("sh" .. s, V(0.6, 0.72, 0.6), WHITE, CF(0, -0.2, 0), FABRIC)
+			R:limb("sh" .. s, o.upper, 0.27, LIMB)
+			R:ell("el" .. s, V(0.3, 0.3, 0.3), rgb(150, 146, 140))
+			R:limb("el" .. s, o.fore, 0.22, rgb(158, 155, 148))
+			R:ell("ha" .. s, V(0.44, 0.6, 0.2), LIMB, CF(0, -0.28, 0))
+			fingers(R, "ha" .. s, { n = s == "R" and 3 or 4, len = 0.95, th = 0.085, w = 0.4, palm = 0.5, color = LIMB, fan = 0.12, nail = rgb(90, 80, 70) })
+			-- 다리
+			R:limb("hip" .. s, o.thigh, 0.3, rgb(200, 198, 190))
+			R:limb("kn" .. s, o.shin, 0.29, rgb(238, 238, 234), FABRIC)
+			R:ell("ft" .. s, V(0.38, 0.3, 0.72), rgb(16, 16, 18), CF(0, 0.08, -0.16))
+		end
+		-- 오른손 검지: 길고 뾰족한 손톱
+		R:ell("haR", V(0.12, 2.8, 0.12), rgb(232, 228, 214), CF(0.12, -1.9, -0.02))
 	end
-	-- 몸통: 남색 니트 조끼 + 흰 블라우스
-	R:ell("spine", V(1.42, 2.15, 0.95), NAVY, CF(0, 1.0, 0), FABRIC)
-	R:ell("chest", V(1.75, 0.75, 0.98), WHITE, CF(0, 0.75, 0), FABRIC)
-	R:box("chest", V(0.42, 0.62, 0.05), WHITE, CF(0, 0.5, -0.47))
-	R:box("chest", V(0.13, 0.55, 0.06), rgb(20, 20, 28), CF(0, 0.45, -0.5))
-	R:wedge("chest", V(0.1, 0.32, 0.45), WHITE, CF(-0.2, 0.95, -0.38) * ANG(0, PI / 2, 0.4))
-	R:wedge("chest", V(0.1, 0.32, 0.45), WHITE, CF(0.2, 0.95, -0.38) * ANG(0, -PI / 2, -0.4))
-	-- 조끼 흰 테두리
-	R:box("chest", V(0.05, 0.75, 0.04), WHITE, CF(-0.24, 0.35, -0.49) * ANG(0, 0, -0.3))
-	R:box("chest", V(0.05, 0.75, 0.04), WHITE, CF(0.24, 0.35, -0.49) * ANG(0, 0, 0.3))
-	-- 목 (길다)
-	R:ell("neck", V(0.32, 1.1, 0.32), PALE, CF(0, 0.35, 0))
-	-- 머리
-	R:ell("head", V(1.4, 1.6, 1.36), PALE, CF(0, 0.75, 0))
-	R:ell("head", V(1.56, 1.78, 1.46), HAIR, CF(0, 0.82, 0.13))
-	R:ell("head", V(0.42, 1.6, 1.0), HAIR, CF(-0.66, 0.5, 0.02))
-	R:ell("head", V(0.42, 1.6, 1.0), HAIR, CF(0.66, 0.5, 0.02))
-	R:ell("head", V(1.48, 0.62, 0.75), HAIR, CF(0, 1.28, -0.36))
-	for i = -2, 2 do
-		R:ell("head", V(0.24, 0.42, 0.18), HAIR, CF(i * 0.27, 1.05 + abs(i) * 0.03, -0.62))
-	end
-	-- 머리카락 가닥
-	for i = 1, 7 do
-		local x = (i - 4) * 0.2
-		R:box("head", V(0.04, 1.2 + rand() * 0.8, 0.04), HAIR, CF(x, -0.25 - rand() * 0.3, 0.3 - abs(x) * 0.3) * ANG(rand() * 0.2, 0, (rand() - 0.5) * 0.3))
-	end
-	-- 분홍 리본
-	R:ell("head", V(0.3, 0.3, 0.3), rgb(190, 30, 80), CF(0.42, 1.62, 0.05))
-	R:ell("head", V(0.75, 0.5, 0.28), rgb(220, 50, 105), CF(0.05, 1.7, 0.05) * ANG(0, 0, 0.35))
-	R:ell("head", V(0.75, 0.5, 0.28), rgb(220, 50, 105), CF(0.8, 1.62, 0.05) * ANG(0, 0, -0.45))
-	-- 얼굴 (두 장: 평소 / 비명)
-	local fCalm = canvas(R, "head", 1.3, 1.75, CF(0, 0.62, -0.7), { name = "FaceCalm" })
-	faceKorCalm(fCalm)
-	local fScream = canvas(R, "head", 1.3, 1.75, CF(0, 0.62, -0.7), { name = "FaceScream" })
-	faceKorScream(fScream)
-	local jaw = R:ell("head", V(1.0, 1.25, 0.55), rgb(3, 0, 0), CF(0, -0.2, -0.32))
-	-- 팔: 퍼프 소매 + 비정상적으로 긴 회색 팔
-	for _, s in ipairs({ "L", "R" }) do
-		R:ell("sh" .. s, V(0.6, 0.72, 0.6), WHITE, CF(0, -0.2, 0), FABRIC)
-		R:limb("sh" .. s, o.upper, 0.27, LIMB)
-		R:ell("el" .. s, V(0.3, 0.3, 0.3), rgb(150, 146, 140))
-		R:limb("el" .. s, o.fore, 0.22, rgb(158, 155, 148))
-		R:ell("ha" .. s, V(0.44, 0.6, 0.2), LIMB, CF(0, -0.28, 0))
-		fingers(R, "ha" .. s, { n = s == "R" and 3 or 4, len = 0.95, th = 0.085, w = 0.4, palm = 0.5, color = LIMB, fan = 0.12, nail = rgb(90, 80, 70) })
-		-- 다리
-		R:limb("hip" .. s, o.thigh, 0.3, rgb(200, 198, 190))
-		R:limb("kn" .. s, o.shin, 0.29, rgb(238, 238, 234), FABRIC)
-		R:ell("ft" .. s, V(0.38, 0.3, 0.72), rgb(16, 16, 18), CF(0, 0.08, -0.16))
-	end
-	-- 오른손 검지: 길고 뾰족한 손톱
-	R:ell("haR", V(0.12, 2.8, 0.12), rgb(232, 228, 214), CF(0.12, -1.9, -0.02))
 	outline(R.model)
 	local self = newObj("kor", R)
-	self.faces = { calm = fCalm, scream = fScream }
+	if fCalm then
+		self.faces = { calm = fCalm, scream = fScream }
+	end
 	self.jaw = jaw
 	self.onState = function(me, s)
+		if not jaw then
+			return
+		end
 		local scary = (s == "hunt" or s == "attack" or s == "lunge")
 		me:setFace(scary and "scream" or "calm")
 		jaw.Transparency = scary and 0 or 1
