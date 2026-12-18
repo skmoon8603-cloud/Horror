@@ -142,9 +142,8 @@ function Hud.new(plr)
 
 	-- 사물함 안
 	self.locker = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 13 }, gui)
-	for i = 0, 7 do
-		new("Frame", { Position = UDim2.fromScale(0, i / 8), Size = UDim2.fromScale(1, 0.085), BackgroundColor3 = rgb(20, 24, 28), BorderSizePixel = 0, ZIndex = 13 }, self.locker)
-	end
+	new("Frame", { Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(1, 0.22), BackgroundColor3 = rgb(10, 12, 14), BackgroundTransparency = 0.05, BorderSizePixel = 0, ZIndex = 13 }, self.locker)
+	new("Frame", { Position = UDim2.fromScale(0, 0.78), Size = UDim2.fromScale(1, 0.22), BackgroundColor3 = rgb(10, 12, 14), BackgroundTransparency = 0.05, BorderSizePixel = 0, ZIndex = 13 }, self.locker)
 	text(self.locker, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -60), Size = UDim2.new(0.8, 0, 0, 26), Text = "사물함 안. 숨을 죽인다... (다시 누르면 나가기)", ZIndex = 14, max = 18, TextColor3 = rgb(200, 200, 200) })
 
 	-- 국어 질문

@@ -488,14 +488,20 @@ local function bindPrompts()
 			if not ps or not ps.alive then
 				return
 			end
-			if it.kind == "key" then
-				if G.keyFound then
+			if it.kind == "drawer" then
+				if it.opened then
 					return
 				end
-				G.keyFound = true
-				State:SetAttribute("KeyFound", true)
-				it.part:Destroy()
-				msgAll(plr.DisplayName .. " 이(가) 계단 열쇠를 찾았다!", Color3.fromRGB(255, 220, 90))
+				it.opened = true
+				it.prompt.Enabled = false
+				it.open()
+				if it.hasKey and not G.keyFound then
+					G.keyFound = true
+					State:SetAttribute("KeyFound", true)
+					msgAll(plr.DisplayName .. " 이(가) 서랍에서 계단 열쇠를 찾았다!", Color3.fromRGB(255, 220, 90))
+				else
+					msg(plr, "서랍이 비어 있다.", Color3.fromRGB(170, 170, 170))
+				end
 			elseif it.kind == "pe" then
 				if ps.hasPE then
 					msg(plr, "이미 체육복을 입고 있다.")
@@ -615,6 +621,18 @@ buildFloor = function(n, withFade)
 	State:SetAttribute("Seed", G.seed)
 	State:SetAttribute("KeyFound", false)
 	State:SetAttribute("DoorOpen", false)
+	if not L.needKey then
+		-- 열쇠가 없는 층: 계단 문이 처음부터 열려 있다
+		G.doorOpen = true
+		L.doorOpen = true
+		State:SetAttribute("DoorOpen", true)
+		if G.info.downPrompt then
+			G.info.downPrompt.Enabled = true
+		end
+		if G.info.exitPrompt then
+			G.info.exitPrompt.Enabled = true
+		end
+	end
 	State:SetAttribute("Checkpoint", G.runCp)
 	State:SetAttribute("ActiveAt", G.activeAt)
 	-- 대기실의 분위기: 깊을수록 어둡고 붉게
@@ -740,7 +758,7 @@ AI.kor = function(m, dt)
 	end)
 	if target then
 		setState(m, "hunt")
-		chase(m, dt, target, 15.5 * diff(), okKor)
+		chase(m, dt, target, 21 * diff(), okKor)
 		tryKill(m, target, "kor", 3.6)
 	else
 		setState(m, "idle")

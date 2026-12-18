@@ -142,13 +142,12 @@ local function locker(f, l, room)
 	P(m, V(0.12, 7.2, 1.6), cf * CF(1.25, 0, 0), col, MAT.Metal, { room = room })
 	P(m, V(2.6, 0.12, 1.6), cf * CF(0, 3.55, 0), col, MAT.Metal, { room = room })
 	P(m, V(2.6, 0.12, 1.6), cf * CF(0, -3.55, 0), col, MAT.Metal, { room = room })
-	-- 문 (가로 틈)
-	local ys = { -3.1, -2.0, -0.9, 0.2, 1.3, 2.25, 3.1 }
-	for i = 1, #ys - 1 do
-		local y0, y1 = ys[i], ys[i + 1]
-		local gap = (i == 5) and 0.32 or 0.12
-		P(m, V(2.4, (y1 - y0) - gap, 0.1), cf * CF(0, (y0 + y1) / 2, -0.78), col:Lerp(rgb(140, 150, 160), 0.2), MAT.Metal, { room = room, nc = false })
-	end
+	-- 문: 아래/위 판 + 눈높이에 넓은 창(안에서 밖이 보인다)
+	local doorC = col:Lerp(rgb(140, 150, 160), 0.2)
+	P(m, V(2.4, 3.1, 0.1), cf * CF(0, -1.55 - 0.0, -0.78), doorC, MAT.Metal, { room = room })
+	P(m, V(2.4, 1.1, 0.1), cf * CF(0, 2.55, -0.78), doorC, MAT.Metal, { room = room })
+	P(m, V(0.12, 2.0, 0.1), cf * CF(-0.95, 1.0, -0.78), doorC, MAT.Metal, { room = room })
+	P(m, V(0.12, 2.0, 0.1), cf * CF(0.95, 1.0, -0.78), doorC, MAT.Metal, { room = room })
 	P(m, V(0.12, 0.6, 0.12), cf * CF(0.9, 0.6, -0.86), rgb(40, 40, 40), MAT.Metal, { room = room, nc = true })
 	local hit = P(m, V(2.4, 7, 1.4), cf, col, MAT.Metal, { t = 1, nc = true, name = "Hit", query = true })
 	local pr = Instance.new("ProximityPrompt")
@@ -249,6 +248,61 @@ local function windows(f, r, color)
 		P(f, V(w - 1.2, 0.3, 0.3), CF(x, 4.3, z), color, MAT.Metal, { room = r.id, nc = true })
 		P(f, V(0.2, 5.2, 0.22), CF(x, 7, z), color, MAT.Metal, { room = r.id, nc = true })
 	end
+end
+
+-- 책상 서랍: 열면 안이 보이고, 열쇠가 든 서랍이면 열쇠가 나온다
+local function drawerAt(f, x, z, room, hasKey, info)
+	local TweenService = game:GetService("TweenService")
+	local gray = rgb(120, 120, 112)
+	local parts = {}
+	local function part(size, cf, color, mat, o)
+		o = o or {}
+		o.room = room
+		o.nc = true
+		local p = P(f, size, cf, color, mat, o)
+		table.insert(parts, p)
+		return p
+	end
+	local front = part(V(1.9, 0.8, 0.12), CF(x, 2.45, z - 1.45), gray, MAT.Metal, { name = "DrawerFront" })
+	part(V(1.9, 0.08, 2.2), CF(x, 2.1, z - 0.4), gray, MAT.Metal)
+	part(V(0.08, 0.6, 2.2), CF(x - 0.95, 2.4, z - 0.4), gray, MAT.Metal)
+	part(V(0.08, 0.6, 2.2), CF(x + 0.95, 2.4, z - 0.4), gray, MAT.Metal)
+	part(V(0.5, 0.1, 0.1), CF(x, 2.45, z - 1.55), rgb(40, 40, 40), MAT.Metal)
+	local key
+	if hasKey then
+		key = part(V(1.0, 0.16, 0.16), CF(x - 0.1, 2.22, z - 0.7) * CFrame.Angles(0, 0.5, 0), rgb(230, 190, 60), MAT.Metal, { name = "DrawerKey" })
+		key.Transparency = 1
+		part(V(0.4, 0.4, 0.1), CF(x - 0.55, 2.22, z - 0.5), rgb(230, 190, 60), MAT.Metal, { name = "DrawerKeyHead" }).Transparency = 1
+	end
+	front.CanQuery = true
+	local pr = Instance.new("ProximityPrompt")
+	pr.ActionText = "서랍 열기"
+	pr.ObjectText = "책상"
+	pr.HoldDuration = 0.3
+	pr.MaxActivationDistance = 7
+	pr.RequiresLineOfSight = false
+	pr.Parent = front
+	table.insert(info.items, {
+		kind = "drawer",
+		part = front,
+		prompt = pr,
+		hasKey = hasKey,
+		open = function()
+			for _, p in ipairs(parts) do
+				TweenService:Create(p, TweenInfo.new(0.6), { CFrame = p.CFrame * CF(0, 0, -1.4) }):Play()
+				if string.sub(p.Name, 1, 9) == "DrawerKey" then
+					p.Transparency = 0
+				end
+				if p.Name == "DrawerKey" then
+					local pl = Instance.new("PointLight")
+					pl.Color = rgb(255, 210, 90)
+					pl.Range = 8
+					pl.Brightness = 1.5
+					pl.Parent = p
+				end
+			end
+		end,
+	})
 end
 
 local function furnish(f, L, r, rng, info)
@@ -366,14 +420,28 @@ local function furnish(f, L, r, rng, info)
 		local oc = MK.canvasOn(onair, r.band == 1 and Enum.NormalId.Back or Enum.NormalId.Front, 3.6, 1.2, { pps = 40, light = 0 })
 		MK.label(oc, 0.5, 0.5, 0.9, 0.8, "ON AIR", rgb(255, 255, 255), Enum.Font.GothamBlack)
 	elseif t == "office" then
+		local desks = {}
 		for x = rx0 + 5, rx1 - 5, 6 do
 			for z = rz0 + 6, rz1 - 6, 7 do
+				table.insert(desks, { x = x, z = z })
 				P(f, V(4.2, 0.25, 3), CF(x, 3, z), rgb(150, 150, 140), MAT.SmoothPlastic, { room = r.id })
 				P(f, V(4, 2.9, 0.2), CF(x, 1.45, z + 1.3), rgb(110, 110, 104), MAT.Metal, { room = r.id })
 				P(f, V(1.8, 1.3, 0.2), CF(x, 3.9, z - 0.6), rgb(20, 20, 22), MAT.SmoothPlastic, { room = r.id, nc = true })
 				for k = 1, 3 do
 					P(f, V(1.0, 0.05, 1.3), CF(x + (rng:NextNumber() - 0.5) * 3, 3.15 + k * 0.05, z + 0.5) * CFrame.Angles(0, rng:NextNumber(), 0), rgb(235, 235, 228), MAT.SmoothPlastic, { room = r.id, nc = true })
 				end
+			end
+		end
+		-- 서랍이 열리는 책상 (최대 5개 중 하나에만 열쇠)
+		if L.needKey and #desks > 0 then
+			for i = #desks, 2, -1 do
+				local j = rng:NextInteger(1, i)
+				desks[i], desks[j] = desks[j], desks[i]
+			end
+			local n = math.min(5, #desks)
+			local keyAt = rng:NextInteger(1, n)
+			for i = 1, n do
+				drawerAt(f, desks[i].x, desks[i].z, r.id, i == keyAt, info)
 			end
 		end
 		windows(f, r, rgb(160, 160, 160))
@@ -693,18 +761,7 @@ function MB.build(L, parent)
 		pr.HoldDuration = 0.25
 		pr.MaxActivationDistance = 8
 		pr.RequiresLineOfSight = false
-		if it.kind == "key" then
-			part = P(f, V(0.3, 0.3, 1.6), CF(pos + V(0, 0.3, 0)) * CFrame.Angles(0, 0.7, math.pi / 2), rgb(230, 190, 60), MAT.Metal, { nc = true, name = "Key", shape = Enum.PartType.Cylinder })
-			part.Size = V(1.6, 0.3, 0.3)
-			P(part, V(0.9, 0.9, 0.18), CF(pos + V(-0.6, 0.35, -0.5)), rgb(230, 190, 60), MAT.Metal, { nc = true })
-			local pl = Instance.new("PointLight")
-			pl.Color = rgb(255, 210, 90)
-			pl.Range = 6
-			pl.Brightness = 1.2
-			pl.Parent = part
-			pr.ActionText = "열쇠 줍기"
-			pr.ObjectText = "계단 열쇠"
-		elseif it.kind == "pe" then
+		if it.kind == "pe" then
 			part = P(f, V(2, 0.6, 1.6), CF(pos + V(0, 0.3, 0)), rgb(40, 80, 170), MAT.Fabric, { nc = true, name = "PE" })
 			P(part, V(2, 0.1, 0.3), CF(pos + V(0, 0.62, 0.4)), rgb(240, 240, 240), MAT.Fabric, { nc = true })
 			pr.ActionText = "체육복 입기"

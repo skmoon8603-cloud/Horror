@@ -255,13 +255,20 @@ elseif scenario == "descend" then
 	tick(1)
 	-- 열쇠 줍고 문 열고 내려가기
 	local map = workspace:FindFirstChild("Map")
-	local key = map:FindFirstChild("Key", true)
-	print("key found in map:", key ~= nil)
-	local pr = key and key:FindFirstChildOfClass("ProximityPrompt")
-	sigOf(pr, "Triggered"):Fire(A)
+	local nd = 0
+	for _, d in map:GetDescendants() do
+		if d.Name == "DrawerFront" then
+			nd += 1
+			local pr = d:FindFirstChildOfClass("ProximityPrompt")
+			if pr then sigOf(pr, "Triggered"):Fire(A) end
+		end
+	end
+	print("drawers:", nd, "key found:", State:GetAttribute("KeyFound"))
 	task.wait(0.1)
 	local door = map:FindFirstChild("StairDoor", true)
-	sigOf(door:FindFirstChildOfClass("ProximityPrompt"), "Triggered"):Fire(A)
+	if door then
+		sigOf(door:FindFirstChildOfClass("ProximityPrompt"), "Triggered"):Fire(A)
+	end
 	task.wait(0.1)
 	print("door open:", State:GetAttribute("DoorOpen"))
 	local down = map:FindFirstChild("Down", true)
@@ -273,11 +280,20 @@ elseif scenario == "descend" then
 	local okAll = true
 	for f = 2, 100, 7 do
 		local mp = workspace:FindFirstChild("Map")
-		local k = mp:FindFirstChild("Key", true)
-		if k then sigOf(k:FindFirstChildOfClass("ProximityPrompt"), "Triggered"):Fire(A) end
+		local nd = 0
+		for _, dd in mp:GetDescendants() do
+			if dd.Name == "DrawerFront" then
+				nd += 1
+				local pr = dd:FindFirstChildOfClass("ProximityPrompt")
+				if pr then sigOf(pr, "Triggered"):Fire(A) end
+			end
+		end
 		task.wait(0.05)
 		local d = mp:FindFirstChild("StairDoor", true)
-		sigOf(d:FindFirstChildOfClass("ProximityPrompt"), "Triggered"):Fire(A)
+		if d then
+			sigOf(d:FindFirstChildOfClass("ProximityPrompt"), "Triggered"):Fire(A)
+		end
+		print("  floor", State:GetAttribute("Floor"), "drawers", nd, "locked door", d ~= nil, "doorOpen", State:GetAttribute("DoorOpen"))
 		task.wait(0.05)
 		local dn = mp:FindFirstChild("Down", true)
 		if dn then

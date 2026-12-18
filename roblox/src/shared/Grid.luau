@@ -127,13 +127,6 @@ local function fit(rng, list, total)
 			end
 		end
 		if #cands == 0 then
-			for _, r in ipairs(list) do
-				if not r.fixed then
-					table.insert(cands, r)
-				end
-			end
-		end
-		if #cands == 0 then
 			break
 		end
 		local r = cands[rng:NextInteger(1, #cands)]
@@ -170,6 +163,8 @@ function G.generate(floor, runSeed)
 		doorOpen = false,
 		twist = math.clamp((floor - 1) / 60, 0, 1), -- 깊을수록 뒤틀림
 	}
+	-- 열쇠가 필요한 층인지 (1층, 마지막 층은 항상. 나머지는 약 60%)
+	L.needKey = floor == 1 or floor >= Config.MAX_FLOOR or rng:NextNumber() < 0.6
 	local tiles = table.create(W * H, G.WALL)
 	local roomOf = table.create(W * H, 0)
 	L.tiles = tiles
@@ -201,24 +196,21 @@ function G.generate(floor, runSeed)
 		top = {
 			entry("wc", "화장실", true),
 			entry("class", "1-1", true),
-			entry("class", "1-2", true),
 			entry("office", "교무실", true),
 			entry("bcast", "방송실", true),
 		}
 		bottom = {
-			entry("class", "1-4", true),
-			entry("class", "1-3", true),
+			entry("class", "1-2", true),
 			entry("gym", "체육관", true),
 			entry("nurse", "보건실", true),
 			entry("sci", "과학실", true),
 			entry(last, "계단", true),
 		}
 		top[1].w = 7
-		bottom[1].w = 8
-		bottom[2].w = 8
-		bottom[3].w = 12
-		bottom[4].w = 6
-		bottom[5].w = 6
+		bottom[1].w = 9
+		bottom[2].w = 12
+		bottom[3].w = 6
+		bottom[4].w = 7
 	else
 		if has.mirror then
 			table.insert(top, entry("wc", "화장실", true))
@@ -243,7 +235,7 @@ function G.generate(floor, runSeed)
 				table.insert(bottom, e)
 			end
 		end
-		-- 교실 2개 이상
+		-- 교실은 2개
 		local grade = math.clamp(math.floor((floor - 1) / 33) + 1, 1, 3)
 		local cnum = 0
 		local function newClass(req)
@@ -252,10 +244,9 @@ function G.generate(floor, runSeed)
 		end
 		table.insert(top, newClass(true))
 		table.insert(bottom, newClass(true))
-		local extras = { "class", "class", "class", "office", "storage", "art", "class" }
-		for _ = 1, 6 do
-			local t = extras[rng:NextInteger(1, #extras)]
-			local e = t == "class" and newClass(false) or entry(t, G.ROOM_NAMES[t], false)
+		-- 열쇠가 있는 층에만 교무실 (책상 서랍에 열쇠). 괴물/기능이 없는 빈 방은 만들지 않는다.
+		if L.needKey then
+			local e = entry("office", "교무실", true)
 			if rng:NextNumber() < 0.5 then
 				table.insert(top, e)
 			else
@@ -293,6 +284,9 @@ function G.generate(floor, runSeed)
 			y0, y1 = 14, 21
 		end
 		for _, e in ipairs(list) do
+			if e.t == "stair" or e.t == "exit" then
+				x = math.max(x, W - 2 - e.w + 1)
+			end
 			local x0, x1 = x, x + e.w - 1
 			if x1 > W - 2 then
 				x1 = W - 2
@@ -333,7 +327,7 @@ function G.generate(floor, runSeed)
 				door(c + 1)
 			elseif r.type == "stair" or r.type == "exit" then
 				local c = math.floor((r.x0 + r.x1) / 2)
-				door(c, G.LOCKED)
+				door(c, L.needKey and G.LOCKED or G.DOOR)
 				L.stairDoor = { x = c, y = row }
 				L.stairRoom = r.id
 			else
@@ -430,20 +424,15 @@ function G.generate(floor, runSeed)
 		end
 		return r.x0 + 1, r.y0 + 1
 	end
-	local keyRoom
 	local cands = {}
 	for _, r in ipairs(L.rooms) do
 		if r.band ~= 0 and not r.spur and r.type ~= "stair" and r.type ~= "exit" then
-			if floor == 1 and r.type == "office" then
-				keyRoom = r
-			end
 			table.insert(cands, r)
+			if r.type == "office" and L.needKey then
+				L.keyRoom = r.id
+			end
 		end
 	end
-	keyRoom = keyRoom or cands[rng:NextInteger(1, #cands)]
-	local kx, ky = spotIn(keyRoom)
-	table.insert(L.items, { kind = "key", x = kx, y = ky })
-	L.keyRoom = keyRoom.id
 	for _, r in ipairs(L.rooms) do
 		if r.type == "gym" then
 			table.insert(L.items, { kind = "pe", x = r.x0 + 1, y = r.band == 1 and r.y0 + 1 or r.y1 - 1 })
