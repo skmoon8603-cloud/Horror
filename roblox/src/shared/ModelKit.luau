@@ -647,12 +647,22 @@ local KOR_MAT = {
 	shoe = { rgb(56, 28, 16), SMOOTH }, nail = { rgb(140, 140, 130), SMOOTH },
 }
 local KOR_HEIGHT = 8.0 -- 괴물 키 (스터드)
+local KOR_BLENDER_H = 2.8446 -- 블렌더 모델 전체 키 (미터). 가져올 때 단위가 바뀌어도(cm 등) 관절 위치를 맞추는 데 씀
+local korMeshLogged = false
+local korMeshFound = false
 
 local function loadKorMesh()
 	local ok, src = pcall(function()
-		return game:GetService("ReplicatedStorage"):FindFirstChild("KorMesh")
+		if MK.korSrc then
+			return MK.korSrc
+		end
+		return game:GetService("ReplicatedStorage"):FindFirstChild("KorMeshLive")
 	end)
 	if not ok or not src then
+		if not korMeshLogged then
+			korMeshLogged = true
+			print("[KorMesh] ReplicatedStorage에 KorMesh가 없어서 기본 모델을 씁니다", ok, src)
+		end
 		return nil
 	end
 	local list = {}
@@ -674,8 +684,8 @@ local function loadKorMesh()
 					end
 				end
 				if g == "Torso" then
-					tx += d.Position.X
-					tz += d.Position.Z
+					tx += d.CFrame.Position.X
+					tz += d.CFrame.Position.Z
 					tn += 1
 				end
 			end
@@ -685,9 +695,14 @@ local function loadKorMesh()
 		warn("[KorMesh] 파트 이름을 못 찾았어요 (Head__hair 같은 이름이어야 해요). 기본 모델을 씁니다.")
 		return nil
 	end
+	if not korMeshFound then
+		korMeshFound = true
+		print("[KorMesh] 3D 메시 모델 사용 (파트 " .. #list .. "개)")
+	end
 	return {
 		list = list,
 		k = KOR_HEIGHT / (maxY - minY),
+		u = (maxY - minY) / KOR_BLENDER_H, -- 가져온 단위 / 블렌더 1미터
 		origin = Vector3.new(tx / tn, minY, tz / tn),
 		flip = src:GetAttribute("FlipZ") == true,
 	}
@@ -714,7 +729,7 @@ local function attachKorMesh(R, mm)
 		mp.CanTouch = false
 		mp.CanQuery = false
 		mp.Size = e.p.Size * mm.k
-		local pos = rot:VectorToWorldSpace(e.p.Position - mm.origin) * mm.k
+		local pos = rot:VectorToWorldSpace(e.p.CFrame.Position - mm.origin) * mm.k
 		local desired = CFrame.new(pos) * rot.Rotation * e.p.CFrame.Rotation
 		local bone = KOR_BONE[e.g]
 		R:attach(bone, mp, R.by[bone].world:Inverse() * desired)
@@ -729,8 +744,8 @@ local function buildKor()
 	local mm = loadKorMesh()
 	local dims = { thigh = 1.6, shin = 1.65, torso = 2.0, neck = 0.8, upper = 1.95, fore = 1.95, shW = 0.82, hipW = 0.36 }
 	if mm then
-		-- 메시의 관절 위치(블렌더 미터)에 뼈대를 맞춘다
-		local k = mm.k
+		-- 메시의 관절 위치(블렌더 미터)에 뼈대를 맞춘다 (미터 → 스터드)
+		local k = mm.k * mm.u
 		local hip = 1.02 * k
 		local T = (1.90 * k - hip - 0.1) / 0.91
 		dims = { hip = hip, thigh = 0.44 * k, shin = 0.53 * k, torso = T, neck = 2.20 * k - (hip + 0.1 + T), upper = 0.62 * k, fore = 0.70 * k, shW = 0.19 * k, hipW = 0.09 * k }

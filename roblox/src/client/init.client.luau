@@ -14,6 +14,21 @@ local plr = Players.LocalPlayer
 local Shared = RS:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Grid = require(Shared.Grid)
+local MK = require(Shared.ModelKit)
+
+-- 국어 괴물 3D 모델 원본 (서버가 만든 KorMeshLive 를 기다림)
+do
+	task.spawn(function()
+		local live = RS:WaitForChild("KorMeshLive", 60)
+		if live then
+			MK.korSrc = live
+		end
+		if RunService:IsStudio() then
+			print("[클라] KorMesh 원본:", MK.korSrc and MK.korSrc.Name or "없음")
+		end
+	end)
+end
+
 local Hud = require(script.Hud)
 local MV = require(script.MonsterView)
 local MirrorFx = require(script.MirrorFx)
@@ -169,6 +184,20 @@ CAS:BindAction("Shout", function(_, st)
 end, true, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
 CAS:SetTitle("Shout", "선생님!")
 CAS:SetPosition("Shout", UDim2.new(1, -170, 1, -245))
+
+-- Studio 전용 QA 키: K = 국어 괴물 세워 보기, J = 수업 시작 (서버에서도 IsStudio로 막음)
+if RunService:IsStudio() then
+	UIS.InputBegan:Connect(function(inp, gpe)
+		if gpe then
+			return
+		end
+		if inp.KeyCode == Enum.KeyCode.K then
+			Act:FireServer("dev", "kor")
+		elseif inp.KeyCode == Enum.KeyCode.J then
+			Act:FireServer("dev", "class")
+		end
+	end)
+end
 
 UIS.InputBegan:Connect(function(inp, gpe)
 	if gpe then

@@ -1,6 +1,7 @@
 --!nonstrict
 -- 층 배치 생성기. 서버와 클라이언트가 같은 시드로 똑같은 배치를 만든다.
 local Config = require(script.Parent.Config)
+local Maze = require(script.Parent.Maze)
 
 local G = {}
 G.FLOOR = 0
@@ -33,7 +34,7 @@ local BASE = {
 	sci = { 8, 7 },
 	nurse = { 6, 5 },
 	bcast = { 6, 5 },
-	office = { 8, 7 },
+	office = { 5, 5 },
 	storage = { 5, 4 },
 	art = { 8, 7 },
 	stair = { 5, 5 },
@@ -136,7 +137,7 @@ end
 
 local function entry(t, name, req)
 	local b = BASE[t]
-	return { t = t, w = b[1], base = b[1], min = b[2], name = name, req = req, fixed = (t == "stair" or t == "exit" or t == "spur") }
+	return { t = t, w = b[1], base = b[1], min = b[2], name = name, req = req, fixed = (t == "stair" or t == "exit" or t == "spur" or t == "office") }
 end
 
 function G.generate(floor, runSeed)
@@ -228,12 +229,24 @@ function G.generate(floor, runSeed)
 		if has.bc then
 			table.insert(flex, entry("bcast", "방송실", true))
 		end
-		for i, e in ipairs(flex) do
-			if (i % 2 == 1) == (rng:NextNumber() < 0.5) then
+		-- 넓이가 덜 찬 줄에 넣어 한쪽이 넘치지 않게 (계단 몫 5칸은 아래줄)
+		local function width(list, extra)
+			local w = extra
+			for _, e in ipairs(list) do
+				w += e.w + 1
+			end
+			return w
+		end
+		local function putBalanced(e)
+			local wt, wb = width(top, 0), width(bottom, 6)
+			if wt < wb or (wt == wb and rng:NextNumber() < 0.5) then
 				table.insert(top, e)
 			else
 				table.insert(bottom, e)
 			end
+		end
+		for _, e in ipairs(flex) do
+			putBalanced(e)
 		end
 		-- 교실은 2개
 		local grade = math.clamp(math.floor((floor - 1) / 33) + 1, 1, 3)
@@ -246,12 +259,7 @@ function G.generate(floor, runSeed)
 		table.insert(bottom, newClass(true))
 		-- 열쇠가 있는 층에만 교무실 (책상 서랍에 열쇠). 괴물/기능이 없는 빈 방은 만들지 않는다.
 		if L.needKey then
-			local e = entry("office", "교무실", true)
-			if rng:NextNumber() < 0.5 then
-				table.insert(top, e)
-			else
-				table.insert(bottom, e)
-			end
+			putBalanced(entry("office", "교무실", true))
 		end
 		-- 섞기
 		local function shuffle(list)
@@ -265,7 +273,7 @@ function G.generate(floor, runSeed)
 		-- 뒤틀린 층: 갈림길 복도
 		if floor >= 3 and rng:NextNumber() < 0.6 then
 			local band = rng:NextNumber() < 0.5 and top or bottom
-			table.insert(band, rng:NextInteger(2, math.max(2, #band)), entry("spur", "복도", true))
+			table.insert(band, rng:NextInteger(2, math.max(2, #band)), entry("spur", "복도", false))
 		end
 		table.insert(bottom, entry(last, "계단", true))
 	end
@@ -336,6 +344,37 @@ function G.generate(floor, runSeed)
 		end
 	end
 
+	-- 복도 미로 (층마다 다름)
+	-- 1) 방이 없는 빈 공간에 갈림길 미로를 판다
+	L.annex = Maze.annex(L, {
+		cy0 = cy0,
+		cy1 = cy1,
+		H = H,
+		WALL = G.WALL,
+		FLOOR = G.FLOOR,
+		hallId = hall.id,
+		minCells = 3,
+	}, function()
+		return rng:NextNumber()
+	end)
+	-- 2) 복도 안에 칸막이벽을 세워 지그재그로. 시작 지점 근처와 문/갈림길 앞은 비워 둔다
+	L.mazeWalls = Maze.carve(L, {
+		cy0 = cy0,
+		cy1 = cy1,
+		x0 = 5,
+		x1 = W - 4,
+		WALL = G.WALL,
+		FLOOR = G.FLOOR,
+		keepOpen = function(x, y)
+			return tiles[I(x, y)] ~= G.WALL
+		end,
+	}, function()
+		return rng:NextNumber()
+	end)
+	local function hallOpen(x, y)
+		return tiles[I(x, y)] ~= G.WALL
+	end
+
 	-- 거울 (화장실은 윗줄 → 북쪽 바깥벽에 거울)
 	for _, r in ipairs(L.rooms) do
 		if r.type == "wc" and r.band == 1 then
@@ -350,7 +389,8 @@ function G.generate(floor, runSeed)
 		for _, side in ipairs({ -1, 1 }) do
 			local y = side == -1 and cy0 or cy1
 			local wy = y + side
-			if tiles[I(x, wy)] == G.WALL and tiles[I(x - 1, wy)] == G.WALL and tiles[I(x + 1, wy)] == G.WALL then
+			if tiles[I(x, wy)] == G.WALL and tiles[I(x - 1, wy)] == G.WALL and tiles[I(x + 1, wy)] == G.WALL
+				and hallOpen(x, y) and hallOpen(x - 1, y) and hallOpen(x + 1, y) and hallOpen(x, cy0 + 1) then
 				if x - lastX[side] >= 4 and rng:NextNumber() < 0.42 then
 					lastX[side] = x
 					table.insert(L.lockers, { x = x, y = y, fx = 0, fy = -side })
@@ -378,7 +418,19 @@ function G.generate(floor, runSeed)
 
 	-- 조명
 	for x = 2, W - 3, 4 do
-		table.insert(L.lights, { x = x, y = 11, room = hall.id })
+		local ly = 11
+		if not hallOpen(x, 11) then
+			ly = hallOpen(x, cy0) and cy0 or cy1
+		end
+		if hallOpen(x, ly) then
+			table.insert(L.lights, { x = x, y = ly, room = hall.id })
+		end
+	end
+	-- 갈림길 미로: 띄엄띄엄 (어둡게)
+	for i, c in ipairs(L.annex) do
+		if i % 7 == 3 then
+			table.insert(L.lights, { x = c.x, y = c.y, room = hall.id })
+		end
 	end
 	for _, r in ipairs(L.rooms) do
 		if r.band ~= 0 then
@@ -397,7 +449,9 @@ function G.generate(floor, runSeed)
 
 	-- 스피커
 	for x = 6, W - 6, 11 do
-		table.insert(L.speakers, { x = x, y = cy0, fx = 0, fy = 1 })
+		if hallOpen(x, cy0) then
+			table.insert(L.speakers, { x = x, y = cy0, fx = 0, fy = 1 })
+		end
 	end
 	for _, r in ipairs(L.rooms) do
 		if r.type == "class" then
@@ -454,7 +508,7 @@ function G.generate(floor, runSeed)
 			local x = rng:NextInteger(3, W - 4)
 			local side = rng:NextNumber() < 0.5 and -1 or 1
 			local y = side == -1 and cy0 or cy1
-			if tiles[I(x, y + side)] == G.WALL and not lockerAt(x, y) then
+			if tiles[I(x, y + side)] == G.WALL and hallOpen(x, y) and not lockerAt(x, y) then
 				table.insert(L.drawings, { x = x, y = y, fy = -side, seed = rng:NextInteger(1, 99999) })
 				break
 			end

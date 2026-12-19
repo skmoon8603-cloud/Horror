@@ -331,25 +331,31 @@ local function furnish(f, L, r, rng, info)
 			P(f, V(2.6, 0.4, 1.6), CF(x, 3.1, rz0 + 1.3), rgb(245, 245, 245), MAT.SmoothPlastic, { room = r.id })
 			P(f, V(0.25, 0.9, 0.25), CF(x, 3.6, rz0 + 0.45), rgb(190, 190, 195), MAT.Metal, { room = r.id, nc = true })
 		end
-		-- 칸막이와 변기 칸: 방 가운데에 두고 서쪽 끝은 비워 둔다
-		-- (문 앞을 막지 않고, 칸 옆으로 돌아서 거울/세면대까지 갈 수 있게)
-		local sx0, sx1 = rx0 + 10, rx1 - 1
-		local sz = cz -- 칸 중심 z
-		local back = sz - inward * 3.5 -- 거울 쪽(칸 뒤)
-		local front = sz + inward * 3.5 -- 문 쪽(칸 문)
-		local nst = math.max(2, math.floor((sx1 - sx0) / 7))
-		local sw = (sx1 - sx0) / nst
+		-- 변기 칸: 동쪽 벽을 따라 한 줄로, 칸 문은 서쪽(방 안쪽)을 향한다.
+		-- 거울 쪽 6칸과 입구 쪽 8칸은 비워서 문과 세면대로 가는 길을 막지 않는다.
+		local depth = 7 -- 칸 깊이 (x 방향)
+		local cw = 5.5 -- 칸 폭 (z 방향)
+		local za = math.min(rz0, rz1) + (r.band == 1 and 7 or 9)
+		local zb = math.max(rz0, rz1) - (r.band == 1 and 9 or 7)
+		local nst = math.max(1, math.floor((zb - za) / cw))
+		local z0s = (za + zb) / 2 - nst * cw / 2
+		local xw = rx1 - depth -- 칸 앞면 x
+		local wallC, doorC = rgb(130, 150, 160), rgb(120, 140, 150)
 		for i = 0, nst do
-			local x = sx0 + i * sw
-			P(f, V(0.25, 7.5, 7), CF(x, 3.75, sz), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
+			local z = z0s + i * cw
+			P(f, V(depth, 7.5, 0.25), CF(rx1 - depth / 2, 3.75, z), wallC, MAT.SmoothPlastic, { room = r.id })
 		end
-		P(f, V(sx1 - sx0, 7.5, 0.25), CF((sx0 + sx1) / 2, 3.75, back), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
+		-- 칸 앞면 위쪽 가로대 (문 위)
+		P(f, V(0.25, 0.4, nst * cw), CF(xw, 7.3, z0s + nst * cw / 2), wallC, MAT.SmoothPlastic, { room = r.id, nc = true })
 		for i = 0, nst - 1 do
-			local x = sx0 + (i + 0.5) * sw
-			P(f, V(1.6, 1.6, 2.2), CF(x, 0.8, back + inward * 1.3), rgb(240, 240, 240), MAT.SmoothPlastic, { room = r.id })
-			local open = 0.6 + rng:NextNumber() * 0.8
-			local hinge = CF(x - sw / 2 + 0.2, 3.5, front)
-			P(f, V(sw - 0.4, 6.4, 0.2), hinge * CFrame.Angles(0, open * inward, 0) * CF((sw - 0.4) / 2, 0, 0), rgb(120, 140, 150), MAT.SmoothPlastic, { room = r.id, nc = true })
+			local zc = z0s + (i + 0.5) * cw
+			-- 변기 (동쪽 벽에 붙음)
+			P(f, V(2.2, 1.6, 1.6), CF(rx1 - 1.3, 0.8, zc), rgb(240, 240, 240), MAT.SmoothPlastic, { room = r.id })
+			P(f, V(0.8, 2.6, 1.8), CF(rx1 - 0.4, 2.2, zc), rgb(235, 235, 235), MAT.SmoothPlastic, { room = r.id, nc = true })
+			-- 칸 문: 앞면 경첩에서 안쪽으로 조금 열림
+			local open = 0.3 + rng:NextNumber() * 1.0
+			local hinge = CF(xw, 3.5, zc - cw / 2 + 0.15)
+			P(f, V(0.2, 6.4, cw - 0.4), hinge * CFrame.Angles(0, open, 0) * CF(0, 0, (cw - 0.4) / 2), doorC, MAT.SmoothPlastic, { room = r.id, nc = true })
 		end
 	elseif t == "gym" then
 		for _, side in ipairs({ -1, 1 }) do
@@ -438,13 +444,13 @@ local function furnish(f, L, r, rng, info)
 				end
 			end
 		end
-		-- 서랍이 열리는 책상 (최대 5개 중 하나에만 열쇠)
+		-- 서랍이 열리는 책상 (3개 중 하나에만 열쇠)
 		if L.needKey and #desks > 0 then
 			for i = #desks, 2, -1 do
 				local j = rng:NextInteger(1, i)
 				desks[i], desks[j] = desks[j], desks[i]
 			end
-			local n = math.min(5, #desks)
+			local n = math.min(3, #desks)
 			local keyAt = rng:NextInteger(1, n)
 			for i = 1, n do
 				drawerAt(f, desks[i].x, desks[i].z, r.id, i == keyAt, info)
@@ -541,6 +547,14 @@ function MB.build(L, parent)
 		end
 		for _, d in ipairs(r.doors) do
 			B(f, d.x * S, -1, d.y * S, (d.x + 1) * S, 0, (d.y + 1) * S, th.floor, th.fmat, { room = r.id })
+		end
+	end
+	-- 갈림길 미로 바닥 (복도와 같은 재질)
+	if L.annex and #L.annex > 0 then
+		local hallR = L.rooms[L.hallId]
+		local th = themeOf(L, hallR)
+		for _, c in ipairs(L.annex) do
+			B(f, c.x * S, -1, c.y * S, (c.x + 1) * S, 0, (c.y + 1) * S, th.floor, th.fmat, { room = L.hallId })
 		end
 	end
 	-- 천장 (한 장)

@@ -198,6 +198,7 @@ return C
           <string name="Source"><![CDATA[--!nonstrict
 -- 층 배치 생성기. 서버와 클라이언트가 같은 시드로 똑같은 배치를 만든다.
 local Config = require(script.Parent.Config)
+local Maze = require(script.Parent.Maze)
 
 local G = {}
 G.FLOOR = 0
@@ -230,7 +231,7 @@ local BASE = {
 	sci = { 8, 7 },
 	nurse = { 6, 5 },
 	bcast = { 6, 5 },
-	office = { 8, 7 },
+	office = { 5, 5 },
 	storage = { 5, 4 },
 	art = { 8, 7 },
 	stair = { 5, 5 },
@@ -333,7 +334,7 @@ end
 
 local function entry(t, name, req)
 	local b = BASE[t]
-	return { t = t, w = b[1], base = b[1], min = b[2], name = name, req = req, fixed = (t == "stair" or t == "exit" or t == "spur") }
+	return { t = t, w = b[1], base = b[1], min = b[2], name = name, req = req, fixed = (t == "stair" or t == "exit" or t == "spur" or t == "office") }
 end
 
 function G.generate(floor, runSeed)
@@ -425,12 +426,24 @@ function G.generate(floor, runSeed)
 		if has.bc then
 			table.insert(flex, entry("bcast", "방송실", true))
 		end
-		for i, e in ipairs(flex) do
-			if (i % 2 == 1) == (rng:NextNumber() < 0.5) then
+		-- 넓이가 덜 찬 줄에 넣어 한쪽이 넘치지 않게 (계단 몫 5칸은 아래줄)
+		local function width(list, extra)
+			local w = extra
+			for _, e in ipairs(list) do
+				w += e.w + 1
+			end
+			return w
+		end
+		local function putBalanced(e)
+			local wt, wb = width(top, 0), width(bottom, 6)
+			if wt < wb or (wt == wb and rng:NextNumber() < 0.5) then
 				table.insert(top, e)
 			else
 				table.insert(bottom, e)
 			end
+		end
+		for _, e in ipairs(flex) do
+			putBalanced(e)
 		end
 		-- 교실은 2개
 		local grade = math.clamp(math.floor((floor - 1) / 33) + 1, 1, 3)
@@ -443,12 +456,7 @@ function G.generate(floor, runSeed)
 		table.insert(bottom, newClass(true))
 		-- 열쇠가 있는 층에만 교무실 (책상 서랍에 열쇠). 괴물/기능이 없는 빈 방은 만들지 않는다.
 		if L.needKey then
-			local e = entry("office", "교무실", true)
-			if rng:NextNumber() < 0.5 then
-				table.insert(top, e)
-			else
-				table.insert(bottom, e)
-			end
+			putBalanced(entry("office", "교무실", true))
 		end
 		-- 섞기
 		local function shuffle(list)
@@ -462,7 +470,7 @@ function G.generate(floor, runSeed)
 		-- 뒤틀린 층: 갈림길 복도
 		if floor >= 3 and rng:NextNumber() < 0.6 then
 			local band = rng:NextNumber() < 0.5 and top or bottom
-			table.insert(band, rng:NextInteger(2, math.max(2, #band)), entry("spur", "복도", true))
+			table.insert(band, rng:NextInteger(2, math.max(2, #band)), entry("spur", "복도", false))
 		end
 		table.insert(bottom, entry(last, "계단", true))
 	end
@@ -533,6 +541,37 @@ function G.generate(floor, runSeed)
 		end
 	end
 
+	-- 복도 미로 (층마다 다름)
+	-- 1) 방이 없는 빈 공간에 갈림길 미로를 판다
+	L.annex = Maze.annex(L, {
+		cy0 = cy0,
+		cy1 = cy1,
+		H = H,
+		WALL = G.WALL,
+		FLOOR = G.FLOOR,
+		hallId = hall.id,
+		minCells = 3,
+	}, function()
+		return rng:NextNumber()
+	end)
+	-- 2) 복도 안에 칸막이벽을 세워 지그재그로. 시작 지점 근처와 문/갈림길 앞은 비워 둔다
+	L.mazeWalls = Maze.carve(L, {
+		cy0 = cy0,
+		cy1 = cy1,
+		x0 = 5,
+		x1 = W - 4,
+		WALL = G.WALL,
+		FLOOR = G.FLOOR,
+		keepOpen = function(x, y)
+			return tiles[I(x, y)] ~= G.WALL
+		end,
+	}, function()
+		return rng:NextNumber()
+	end)
+	local function hallOpen(x, y)
+		return tiles[I(x, y)] ~= G.WALL
+	end
+
 	-- 거울 (화장실은 윗줄 → 북쪽 바깥벽에 거울)
 	for _, r in ipairs(L.rooms) do
 		if r.type == "wc" and r.band == 1 then
@@ -547,7 +586,8 @@ function G.generate(floor, runSeed)
 		for _, side in ipairs({ -1, 1 }) do
 			local y = side == -1 and cy0 or cy1
 			local wy = y + side
-			if tiles[I(x, wy)] == G.WALL and tiles[I(x - 1, wy)] == G.WALL and tiles[I(x + 1, wy)] == G.WALL then
+			if tiles[I(x, wy)] == G.WALL and tiles[I(x - 1, wy)] == G.WALL and tiles[I(x + 1, wy)] == G.WALL
+				and hallOpen(x, y) and hallOpen(x - 1, y) and hallOpen(x + 1, y) and hallOpen(x, cy0 + 1) then
 				if x - lastX[side] >= 4 and rng:NextNumber() < 0.42 then
 					lastX[side] = x
 					table.insert(L.lockers, { x = x, y = y, fx = 0, fy = -side })
@@ -575,7 +615,19 @@ function G.generate(floor, runSeed)
 
 	-- 조명
 	for x = 2, W - 3, 4 do
-		table.insert(L.lights, { x = x, y = 11, room = hall.id })
+		local ly = 11
+		if not hallOpen(x, 11) then
+			ly = hallOpen(x, cy0) and cy0 or cy1
+		end
+		if hallOpen(x, ly) then
+			table.insert(L.lights, { x = x, y = ly, room = hall.id })
+		end
+	end
+	-- 갈림길 미로: 띄엄띄엄 (어둡게)
+	for i, c in ipairs(L.annex) do
+		if i % 7 == 3 then
+			table.insert(L.lights, { x = c.x, y = c.y, room = hall.id })
+		end
 	end
 	for _, r in ipairs(L.rooms) do
 		if r.band ~= 0 then
@@ -594,7 +646,9 @@ function G.generate(floor, runSeed)
 
 	-- 스피커
 	for x = 6, W - 6, 11 do
-		table.insert(L.speakers, { x = x, y = cy0, fx = 0, fy = 1 })
+		if hallOpen(x, cy0) then
+			table.insert(L.speakers, { x = x, y = cy0, fx = 0, fy = 1 })
+		end
 	end
 	for _, r in ipairs(L.rooms) do
 		if r.type == "class" then
@@ -651,7 +705,7 @@ function G.generate(floor, runSeed)
 			local x = rng:NextInteger(3, W - 4)
 			local side = rng:NextNumber() < 0.5 and -1 or 1
 			local y = side == -1 and cy0 or cy1
-			if tiles[I(x, y + side)] == G.WALL and not lockerAt(x, y) then
+			if tiles[I(x, y + side)] == G.WALL and hallOpen(x, y) and not lockerAt(x, y) then
 				table.insert(L.drawings, { x = x, y = y, fy = -side, seed = rng:NextInteger(1, 99999) })
 				break
 			end
@@ -739,6 +793,232 @@ return G
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">Maze</string>
+          <string name="Source"><![CDATA[--!strict
+-- 복도를 미로처럼: 3칸 폭 복도 안에 칸막이벽/기둥을 세워 지그재그 길을 만든다.
+-- 층마다 시드가 달라 모양이 다 다르다. 순수 함수(타일 배열만 바꿈)라 Lune 시뮬레이터로 검사할 수 있다.
+
+local Maze = {}
+
+export type Grid = {
+	W: number,
+	tiles: { number },
+	roomOf: { number },
+}
+
+export type Options = {
+	cy0: number, -- 복도 윗줄
+	cy1: number, -- 복도 아랫줄
+	x0: number, -- 미로를 시작할 수 있는 가장 서쪽 칸
+	x1: number, -- 가장 동쪽 칸
+	WALL: number,
+	FLOOR: number,
+	keepOpen: (x: number, y: number) -> boolean, -- 복도 바로 위/아래 줄에서 문/갈림길이 있는 칸
+}
+
+export type AnnexOptions = {
+	cy0: number,
+	cy1: number,
+	H: number,
+	WALL: number,
+	FLOOR: number,
+	hallId: number,
+	minCells: number, -- 이보다 작은 빈 공간은 미로로 안 씀
+}
+
+-- 방이 없는 빈 벽 공간에 미로 통로를 판다 (복도에서 갈라져 나감).
+-- 1칸 폭 통로, 막다른 길과 고리가 섞인다. 판 칸 목록을 돌려준다.
+function Maze.annex(L: Grid, opt: AnnexOptions, rng: () -> number): { { x: number, y: number } }
+	local W, H = L.W, opt.H
+	local function I(x: number, y: number): number
+		return y * W + x + 1
+	end
+	local tiles = L.tiles
+	-- 원래 타일 기준: 주변 8칸이 전부 벽인 칸만 팔 수 있음
+	local free: { [number]: boolean } = {}
+	for y = 1, H - 2 do
+		if y < opt.cy0 - 1 or y > opt.cy1 + 1 then
+			for x = 1, W - 2 do
+				local ok = true
+				for dy = -1, 1 do
+					for dx = -1, 1 do
+						if tiles[I(x + dx, y + dy)] ~= opt.WALL then
+							ok = false
+						end
+					end
+				end
+				if ok then
+					free[I(x, y)] = true
+				end
+			end
+		end
+	end
+	local carved: { { x: number, y: number } } = {}
+	local function dig(x: number, y: number)
+		if tiles[I(x, y)] == opt.WALL then
+			tiles[I(x, y)] = opt.FLOOR
+			L.roomOf[I(x, y)] = opt.hallId
+			table.insert(carved, { x = x, y = y })
+		end
+	end
+	-- 격자 칸: x, y 둘 다 홀수
+	local function isCell(x: number, y: number): boolean
+		return x % 2 == 1 and y % 2 == 1 and free[I(x, y)] == true
+	end
+	local visited: { [number]: boolean } = {}
+	local DIRS = { { 2, 0 }, { -2, 0 }, { 0, 2 }, { 0, -2 } }
+	for sy = 1, H - 2, 2 do
+		for sx = 1, W - 2, 2 do
+			if isCell(sx, sy) and not visited[I(sx, sy)] then
+				-- 한 덩어리 전체를 먼저 모은다
+				local comp: { { x: number, y: number } } = {}
+				local q = { { x = sx, y = sy } }
+				visited[I(sx, sy)] = true
+				local h = 1
+				while h <= #q do
+					local c = q[h]
+					h += 1
+					table.insert(comp, c)
+					for _, d in ipairs(DIRS) do
+						local nx, ny = c.x + d[1], c.y + d[2]
+						if isCell(nx, ny) and free[I(c.x + d[1] / 2, c.y + d[2] / 2)] and not visited[I(nx, ny)] then
+							visited[I(nx, ny)] = true
+							table.insert(q, { x = nx, y = ny })
+						end
+					end
+				end
+				-- 입구 후보: 복도 바로 위/아래 격자 줄에 있고, 복도까지 두 칸이 벽인 곳
+				local gates: { { x: number, y: number, dy: number } } = {}
+				for _, c in ipairs(comp) do
+					if c.y == opt.cy0 - 3 and tiles[I(c.x, opt.cy0 - 1)] == opt.WALL and tiles[I(c.x, opt.cy0)] ~= opt.WALL then
+						table.insert(gates, { x = c.x, y = c.y, dy = 1 })
+					elseif c.y == opt.cy1 + 3 and tiles[I(c.x, opt.cy1 + 1)] == opt.WALL and tiles[I(c.x, opt.cy1)] ~= opt.WALL then
+						table.insert(gates, { x = c.x, y = c.y, dy = -1 })
+					end
+				end
+				if #comp >= opt.minCells and #gates > 0 then
+					-- 깊이 우선 미로
+					local seen: { [number]: boolean } = {}
+					local start = comp[1 + math.floor(rng() * #comp)]
+					local stack = { start }
+					seen[I(start.x, start.y)] = true
+					dig(start.x, start.y)
+					while #stack > 0 do
+						local c = stack[#stack]
+						local opts: { { number } } = {}
+						for _, d in ipairs(DIRS) do
+							local nx, ny = c.x + d[1], c.y + d[2]
+							if isCell(nx, ny) and free[I(c.x + d[1] / 2, c.y + d[2] / 2)] and not seen[I(nx, ny)] then
+								table.insert(opts, d)
+							end
+						end
+						if #opts == 0 then
+							table.remove(stack)
+						else
+							local d = opts[1 + math.floor(rng() * #opts)]
+							local nx, ny = c.x + d[1], c.y + d[2]
+							seen[I(nx, ny)] = true
+							dig(c.x + d[1] / 2, c.y + d[2] / 2)
+							dig(nx, ny)
+							table.insert(stack, { x = nx, y = ny })
+						end
+					end
+					-- 고리 몇 개 (막다른 길만 있으면 답답하니)
+					for _, c in ipairs(comp) do
+						if rng() < 0.12 then
+							local d = DIRS[1 + math.floor(rng() * 4)]
+							local mx, my = c.x + d[1] / 2, c.y + d[2] / 2
+							if isCell(c.x + d[1], c.y + d[2]) and free[I(mx, my)] then
+								dig(mx, my)
+							end
+						end
+					end
+					-- 입구 1~2개
+					local ng = (#comp >= 14 and #gates >= 2) and 2 or 1
+					for k = 1, ng do
+						local gi = 1 + math.floor(rng() * #gates)
+						local g = table.remove(gates, gi)
+						if g then
+							dig(g.x, g.y + g.dy)
+							dig(g.x, g.y + 2 * g.dy)
+						end
+					end
+				end
+			end
+		end
+	end
+	return carved
+end
+
+-- 막을 수 있는 칸 패턴 (복도 3줄 기준: 1=윗줄, 2=가운데, 3=아랫줄)
+local PATTERNS: { { number } } = {
+	{ 1, 2 }, -- 아래로만 지나감
+	{ 2, 3 }, -- 위로만 지나감
+	{ 2 }, -- 기둥: 위아래 두 갈래
+}
+
+-- rng: Random 대신 0~1 난수 함수를 받는다 (테스트에서 고정 시드 주입)
+function Maze.carve(L: Grid, opt: Options, rng: () -> number): { { x: number, rows: { number } } }
+	local W = L.W
+	local function I(x: number, y: number): number
+		return y * W + x + 1
+	end
+	local placed: { { x: number, rows: { number } } } = {}
+	local x = opt.x0 + math.floor(rng() * 3)
+	local lastPat = 0
+	while x <= opt.x1 do
+		-- 지그재그가 기본, 가끔 기둥
+		local pat: number
+		local r = rng()
+		if r < 0.18 then
+			pat = 3
+		elseif lastPat == 1 then
+			pat = 2
+		elseif lastPat == 2 then
+			pat = 1
+		else
+			pat = r < 0.59 and 1 or 2
+		end
+		local thick = rng() < 0.35 and 2 or 1
+		local rows = PATTERNS[pat]
+		-- 이 기둥(들)이 문 앞을 막는지 검사
+		local ok = x + thick - 1 <= opt.x1
+		for dx = -1, thick do
+			-- 문 바로 옆 칸까지 막으면 들어가기 불편하니 문 x와 겹치면 건너뜀
+			if opt.keepOpen(x + dx, opt.cy0 - 1) or opt.keepOpen(x + dx, opt.cy1 + 1) then
+				ok = false
+			end
+		end
+		if ok then
+			local rowsY: { number } = {}
+			for t = 0, thick - 1 do
+				for _, row in ipairs(rows) do
+					local y = opt.cy0 + row - 1
+					L.tiles[I(x + t, y)] = opt.WALL
+					L.roomOf[I(x + t, y)] = 0
+				end
+			end
+			for _, row in ipairs(rows) do
+				table.insert(rowsY, opt.cy0 + row - 1)
+			end
+			for t = 0, thick - 1 do
+				table.insert(placed, { x = x + t, rows = rowsY })
+			end
+			lastPat = pat
+			x += thick + 2 + math.floor(rng() * 3) -- 다음 벽까지 2~4칸
+		else
+			x += 1
+		end
+	end
+	return placed
+end
+
+return Maze
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">ModelKit</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -1390,12 +1670,22 @@ local KOR_MAT = {
 	shoe = { rgb(56, 28, 16), SMOOTH }, nail = { rgb(140, 140, 130), SMOOTH },
 }
 local KOR_HEIGHT = 8.0 -- 괴물 키 (스터드)
+local KOR_BLENDER_H = 2.8446 -- 블렌더 모델 전체 키 (미터). 가져올 때 단위가 바뀌어도(cm 등) 관절 위치를 맞추는 데 씀
+local korMeshLogged = false
+local korMeshFound = false
 
 local function loadKorMesh()
 	local ok, src = pcall(function()
-		return game:GetService("ReplicatedStorage"):FindFirstChild("KorMesh")
+		if MK.korSrc then
+			return MK.korSrc
+		end
+		return game:GetService("ReplicatedStorage"):FindFirstChild("KorMeshLive")
 	end)
 	if not ok or not src then
+		if not korMeshLogged then
+			korMeshLogged = true
+			print("[KorMesh] ReplicatedStorage에 KorMesh가 없어서 기본 모델을 씁니다", ok, src)
+		end
 		return nil
 	end
 	local list = {}
@@ -1417,8 +1707,8 @@ local function loadKorMesh()
 					end
 				end
 				if g == "Torso" then
-					tx += d.Position.X
-					tz += d.Position.Z
+					tx += d.CFrame.Position.X
+					tz += d.CFrame.Position.Z
 					tn += 1
 				end
 			end
@@ -1428,9 +1718,14 @@ local function loadKorMesh()
 		warn("[KorMesh] 파트 이름을 못 찾았어요 (Head__hair 같은 이름이어야 해요). 기본 모델을 씁니다.")
 		return nil
 	end
+	if not korMeshFound then
+		korMeshFound = true
+		print("[KorMesh] 3D 메시 모델 사용 (파트 " .. #list .. "개)")
+	end
 	return {
 		list = list,
 		k = KOR_HEIGHT / (maxY - minY),
+		u = (maxY - minY) / KOR_BLENDER_H, -- 가져온 단위 / 블렌더 1미터
 		origin = Vector3.new(tx / tn, minY, tz / tn),
 		flip = src:GetAttribute("FlipZ") == true,
 	}
@@ -1457,7 +1752,7 @@ local function attachKorMesh(R, mm)
 		mp.CanTouch = false
 		mp.CanQuery = false
 		mp.Size = e.p.Size * mm.k
-		local pos = rot:VectorToWorldSpace(e.p.Position - mm.origin) * mm.k
+		local pos = rot:VectorToWorldSpace(e.p.CFrame.Position - mm.origin) * mm.k
 		local desired = CFrame.new(pos) * rot.Rotation * e.p.CFrame.Rotation
 		local bone = KOR_BONE[e.g]
 		R:attach(bone, mp, R.by[bone].world:Inverse() * desired)
@@ -1472,8 +1767,8 @@ local function buildKor()
 	local mm = loadKorMesh()
 	local dims = { thigh = 1.6, shin = 1.65, torso = 2.0, neck = 0.8, upper = 1.95, fore = 1.95, shW = 0.82, hipW = 0.36 }
 	if mm then
-		-- 메시의 관절 위치(블렌더 미터)에 뼈대를 맞춘다
-		local k = mm.k
+		-- 메시의 관절 위치(블렌더 미터)에 뼈대를 맞춘다 (미터 → 스터드)
+		local k = mm.k * mm.u
 		local hip = 1.02 * k
 		local T = (1.90 * k - hip - 0.1) / 0.91
 		dims = { hip = hip, thigh = 0.44 * k, shin = 0.53 * k, torso = T, neck = 2.20 * k - (hip + 0.1 + T), upper = 0.62 * k, fore = 0.70 * k, shW = 0.19 * k, hipW = 0.09 * k }
@@ -2415,7 +2710,7 @@ return MK
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Rig</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -2572,11 +2867,11 @@ return Rig
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="8">
+  <Item class="ServerScriptService" referent="9">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="9">
+    <Item class="Script" referent="10">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -2589,6 +2884,19 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 
 local Shared = RS:WaitForChild("Shared")
+-- 국어 괴물 3D 모델: 서버가 KorMeshLive 를 만들어 클라이언트로 복제한다
+task.spawn(function()
+	local ok, model = pcall(function()
+		return require(script.KorMeshBuild).run(require(script.KorMeshData))
+	end)
+	if not ok then
+		warn("[KorMesh] 만들기 실패:", model)
+		model = nil
+	end
+	if RunService:IsStudio() then
+		print("[서버] KorMeshLive:", model and #model:GetChildren() or "실패")
+	end
+end)
 local Config = require(Shared.Config)
 local Grid = require(Shared.Grid)
 local MB = require(script.MapBuilder)
@@ -4110,7 +4418,39 @@ Act.OnServerEvent:Connect(function(plr, kind, arg)
 	if not ps.alive then
 		return
 	end
-	if kind == "leaveLocker" then
+	if kind == "dev" then
+		-- Studio 전용 QA 치트 (서버에서 막음: 게시된 게임에서는 아무것도 안 함)
+		if not RunService:IsStudio() then
+			return
+		end
+		if arg == "kor" then
+			-- 국어 괴물을 30초 동안 가만히 세워 둔다 (모델 확인용)
+			-- 보이는 칸 중 약 14스터드 떨어진 곳 (없으면 가장 가까운 걸을 수 있는 칸)
+			local L = G.L
+			local x, y, best = nil, nil, math.huge
+			for yy = 1, L.H - 2 do
+				for xx = 1, L.W - 2 do
+					if Grid.walkable(L, xx, yy) then
+						local d = horizDist(Grid.toWorld(xx, yy), ps.pos)
+						local score = math.abs(d - 14) + (Grid.los(L, xx, yy, ps.tx, ps.ty) and 0 or 100)
+						if d > 6 and score < best then
+							x, y, best = xx, yy, score
+						end
+					end
+				end
+			end
+			if x then
+				local m = spawnMonster("kor", x, y, "idle")
+				m.data.wakeAt = now() + 30
+				faceTo(m, ps.pos)
+				msg(plr, "[개발] 국어 괴물 소환 (30초 뒤 움직임)")
+			else
+				msg(plr, "[개발] 소환할 자리를 못 찾음")
+			end
+		elseif arg == "class" then
+			startClass()
+		end
+	elseif kind == "leaveLocker" then
 		leaveLocker(ps)
 	elseif kind == "ears" then
 		ps.ears = arg == true
@@ -4218,7 +4558,7 @@ for _, plr in ipairs(Players:GetPlayers()) do
 end
 ]]></string>
       </Properties>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">Data</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -4280,7 +4620,115 @@ return D
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">KorMeshBuild</string>
+          <string name="Source"><![CDATA[--!strict
+-- 국어 괴물 3D 메시 모델을 서버에서 만들어 ReplicatedStorage.KorMeshLive 로 내보낸다.
+-- Studio에서 가져온 KorMesh 가 있으면 복사하고, 없으면(또는 복제가 안 되는 경우)
+-- 업로드된 메시 ID 목록(KorMeshData)으로 MeshPart 를 직접 만든다.
+
+local AssetService = game:GetService("AssetService")
+local RS = game:GetService("ReplicatedStorage")
+
+local KorMeshBuild = {}
+
+local function makeMeshPart(id: string): MeshPart?
+	-- 새 API(Content) 먼저, 안 되면 예전 API(문자열 ID)
+	local ok, mp = pcall(function()
+		local C = (Content :: any)
+		return (AssetService :: any):CreateMeshPartAsync(C.fromUri(id))
+	end)
+	if ok and typeof(mp) == "Instance" and mp:IsA("MeshPart") then
+		return mp
+	end
+	local ok2, mp2 = pcall(function()
+		return (AssetService :: any):CreateMeshPartAsync(id)
+	end)
+	if ok2 and typeof(mp2) == "Instance" and mp2:IsA("MeshPart") then
+		return mp2
+	end
+	warn("[KorMesh] 메시를 못 불러옴:", id, mp, mp2)
+	return nil
+end
+
+-- 반환: 만든 모델 (실패하면 nil)
+function KorMeshBuild.run(data: { { name: string, mesh: string, size: { number }, cf: { number } } }): Model?
+	local existing = RS:FindFirstChild("KorMeshLive")
+	if existing and existing:IsA("Model") then
+		return existing
+	end
+	local model = Instance.new("Model")
+	model.Name = "KorMeshLive"
+	local src = RS:FindFirstChild("KorMesh")
+	if src then
+		for _, c in ipairs(src:GetChildren()) do
+			c:Clone().Parent = model
+		end
+	else
+		for _, p in ipairs(data) do
+			local mp = makeMeshPart(p.mesh)
+			if mp then
+				mp.Name = p.name
+				mp.Size = Vector3.new(p.size[1], p.size[2], p.size[3])
+				mp.CFrame = CFrame.new(table.unpack(p.cf))
+				mp.Anchored = true
+				mp.CanCollide = false
+				mp.CanTouch = false
+				mp.CanQuery = false
+				mp.Parent = model
+			end
+		end
+	end
+	if #model:GetChildren() < 10 then
+		model:Destroy()
+		return nil
+	end
+	model.Parent = RS
+	return model
+end
+
+return KorMeshBuild
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="13">
+        <Properties>
+          <string name="Name">KorMeshData</string>
+          <string name="Source"><![CDATA[--!strict
+-- 자동 생성 (tools/kmdump.luau): Studio에서 가져온 국어 괴물 메시 파트 목록
+export type Part = { name: string, mesh: string, size: { number }, cf: { number } }
+local parts: { Part } = {
+	{ name = "ForeArmL__nail", mesh = "rbxassetid://102317801229277", size = { 7.2532, 21.0117, 1.4400 }, cf = { 9.7518, -19.6305, 109.2397, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "ForeArmL__skin", mesh = "rbxassetid://82976885582842", size = { 14.6476, 41.4897, 4.0000 }, cf = { 7.4417, 0.5761, 110.3386, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "ForeArmL__white", mesh = "rbxassetid://135385611131926", size = { 11.2144, 74.3786, 9.2558 }, cf = { 12.5965, 54.8222, 109.6302, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "ForeArmR__nail", mesh = "rbxassetid://114469893721889", size = { 8.8442, 47.7579, 19.3350 }, cf = { 75.1650, 2.4383, 74.2964, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "ForeArmR__skin", mesh = "rbxassetid://118216601840634", size = { 14.8996, 56.1415, 22.5483 }, cf = { 76.1244, 26.8940, 83.6401, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "ForeArmR__white", mesh = "rbxassetid://127820904936616", size = { 11.3367, 42.3985, 22.3516 }, cf = { 70.5721, 70.8122, 102.2265, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Head__black", mesh = "rbxassetid://97235772440532", size = { 36.0000, 46.8000, 7.8000 }, cf = { 41.5537, 190.4115, 90.5023, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Head__gray", mesh = "rbxassetid://88159243374617", size = { 34.3552, 57.5000, 5.4701 }, cf = { 41.5537, 194.0615, 90.9374, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Head__hair", mesh = "rbxassetid://72413887999261", size = { 60.0000, 78.5000, 53.0000 }, cf = { 41.5537, 193.0615, 114.7023, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Head__mask", mesh = "rbxassetid://90601502554547", size = { 36.0000, 58.5000, 26.8633 }, cf = { 41.5537, 195.0615, 97.2707, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Head__red", mesh = "rbxassetid://123798300943226", size = { 29.2889, 16.2597, 13.0000 }, cf = { 57.1844, 237.1414, 110.2023, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Head__white", mesh = "rbxassetid://85852880647393", size = { 22.0000, 6.0000, 1.7853 }, cf = { 41.5537, 204.8115, 88.0097, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "LoLegL__shoe", mesh = "rbxassetid://93086648837174", size = { 12.0000, 9.0000, 22.0000 }, cf = { 31.6537, -34.6885, 107.2024, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "LoLegL__skin", mesh = "rbxassetid://120610406277581", size = { 7.2935, 48.6674, 11.3597 }, cf = { 30.8041, -6.1468, 111.3049, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "LoLegR__shoe", mesh = "rbxassetid://88027442870988", size = { 12.0000, 9.0000, 22.0000 }, cf = { 51.4537, -34.6885, 107.2024, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "LoLegR__skin", mesh = "rbxassetid://98614869605237", size = { 7.2935, 48.6674, 11.3597 }, cf = { 52.3033, -6.1468, 111.3049, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Torso__navy", mesh = "rbxassetid://123586182180928", size = { 32.4000, 40.0000, 22.0000 }, cf = { 41.5537, 125.8115, 114.2023, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Torso__red", mesh = "rbxassetid://80605703496050", size = { 80.0000, 48.0000, 70.9062 }, cf = { 41.5537, 81.8115, 114.2023, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Torso__skin", mesh = "rbxassetid://107410323620058", size = { 8.0000, 23.0000, 8.0000 }, cf = { 41.5537, 168.3115, 114.2023, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "Torso__white", mesh = "rbxassetid://137191578168059", size = { 30.0000, 58.0000, 20.0000 }, cf = { 41.5537, 134.8115, 114.2023, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "UpArmL__white", mesh = "rbxassetid://77993820298561", size = { 18.4836, 68.6279, 14.9630 }, cf = { 19.3119, 121.4976, 112.7208, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "UpArmR__white", mesh = "rbxassetid://73317705149811", size = { 18.4836, 68.6279, 14.9630 }, cf = { 63.7955, 121.4976, 112.7208, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "UpLegL__skin", mesh = "rbxassetid://128750873238683", size = { 10.5867, 48.3992, 13.7575 }, cf = { 32.2471, 38.2111, 112.2811, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+	{ name = "UpLegR__skin", mesh = "rbxassetid://98244460423234", size = { 10.5867, 48.3992, 13.7575 }, cf = { 50.8603, 38.2111, 112.2811, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000 } },
+}
+return parts
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -4616,25 +5064,31 @@ local function furnish(f, L, r, rng, info)
 			P(f, V(2.6, 0.4, 1.6), CF(x, 3.1, rz0 + 1.3), rgb(245, 245, 245), MAT.SmoothPlastic, { room = r.id })
 			P(f, V(0.25, 0.9, 0.25), CF(x, 3.6, rz0 + 0.45), rgb(190, 190, 195), MAT.Metal, { room = r.id, nc = true })
 		end
-		-- 칸막이와 변기 칸: 방 가운데에 두고 서쪽 끝은 비워 둔다
-		-- (문 앞을 막지 않고, 칸 옆으로 돌아서 거울/세면대까지 갈 수 있게)
-		local sx0, sx1 = rx0 + 10, rx1 - 1
-		local sz = cz -- 칸 중심 z
-		local back = sz - inward * 3.5 -- 거울 쪽(칸 뒤)
-		local front = sz + inward * 3.5 -- 문 쪽(칸 문)
-		local nst = math.max(2, math.floor((sx1 - sx0) / 7))
-		local sw = (sx1 - sx0) / nst
+		-- 변기 칸: 동쪽 벽을 따라 한 줄로, 칸 문은 서쪽(방 안쪽)을 향한다.
+		-- 거울 쪽 6칸과 입구 쪽 8칸은 비워서 문과 세면대로 가는 길을 막지 않는다.
+		local depth = 7 -- 칸 깊이 (x 방향)
+		local cw = 5.5 -- 칸 폭 (z 방향)
+		local za = math.min(rz0, rz1) + (r.band == 1 and 7 or 9)
+		local zb = math.max(rz0, rz1) - (r.band == 1 and 9 or 7)
+		local nst = math.max(1, math.floor((zb - za) / cw))
+		local z0s = (za + zb) / 2 - nst * cw / 2
+		local xw = rx1 - depth -- 칸 앞면 x
+		local wallC, doorC = rgb(130, 150, 160), rgb(120, 140, 150)
 		for i = 0, nst do
-			local x = sx0 + i * sw
-			P(f, V(0.25, 7.5, 7), CF(x, 3.75, sz), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
+			local z = z0s + i * cw
+			P(f, V(depth, 7.5, 0.25), CF(rx1 - depth / 2, 3.75, z), wallC, MAT.SmoothPlastic, { room = r.id })
 		end
-		P(f, V(sx1 - sx0, 7.5, 0.25), CF((sx0 + sx1) / 2, 3.75, back), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
+		-- 칸 앞면 위쪽 가로대 (문 위)
+		P(f, V(0.25, 0.4, nst * cw), CF(xw, 7.3, z0s + nst * cw / 2), wallC, MAT.SmoothPlastic, { room = r.id, nc = true })
 		for i = 0, nst - 1 do
-			local x = sx0 + (i + 0.5) * sw
-			P(f, V(1.6, 1.6, 2.2), CF(x, 0.8, back + inward * 1.3), rgb(240, 240, 240), MAT.SmoothPlastic, { room = r.id })
-			local open = 0.6 + rng:NextNumber() * 0.8
-			local hinge = CF(x - sw / 2 + 0.2, 3.5, front)
-			P(f, V(sw - 0.4, 6.4, 0.2), hinge * CFrame.Angles(0, open * inward, 0) * CF((sw - 0.4) / 2, 0, 0), rgb(120, 140, 150), MAT.SmoothPlastic, { room = r.id, nc = true })
+			local zc = z0s + (i + 0.5) * cw
+			-- 변기 (동쪽 벽에 붙음)
+			P(f, V(2.2, 1.6, 1.6), CF(rx1 - 1.3, 0.8, zc), rgb(240, 240, 240), MAT.SmoothPlastic, { room = r.id })
+			P(f, V(0.8, 2.6, 1.8), CF(rx1 - 0.4, 2.2, zc), rgb(235, 235, 235), MAT.SmoothPlastic, { room = r.id, nc = true })
+			-- 칸 문: 앞면 경첩에서 안쪽으로 조금 열림
+			local open = 0.3 + rng:NextNumber() * 1.0
+			local hinge = CF(xw, 3.5, zc - cw / 2 + 0.15)
+			P(f, V(0.2, 6.4, cw - 0.4), hinge * CFrame.Angles(0, open, 0) * CF(0, 0, (cw - 0.4) / 2), doorC, MAT.SmoothPlastic, { room = r.id, nc = true })
 		end
 	elseif t == "gym" then
 		for _, side in ipairs({ -1, 1 }) do
@@ -4723,13 +5177,13 @@ local function furnish(f, L, r, rng, info)
 				end
 			end
 		end
-		-- 서랍이 열리는 책상 (최대 5개 중 하나에만 열쇠)
+		-- 서랍이 열리는 책상 (3개 중 하나에만 열쇠)
 		if L.needKey and #desks > 0 then
 			for i = #desks, 2, -1 do
 				local j = rng:NextInteger(1, i)
 				desks[i], desks[j] = desks[j], desks[i]
 			end
-			local n = math.min(5, #desks)
+			local n = math.min(3, #desks)
 			local keyAt = rng:NextInteger(1, n)
 			for i = 1, n do
 				drawerAt(f, desks[i].x, desks[i].z, r.id, i == keyAt, info)
@@ -4826,6 +5280,14 @@ function MB.build(L, parent)
 		end
 		for _, d in ipairs(r.doors) do
 			B(f, d.x * S, -1, d.y * S, (d.x + 1) * S, 0, (d.y + 1) * S, th.floor, th.fmat, { room = r.id })
+		end
+	end
+	-- 갈림길 미로 바닥 (복도와 같은 재질)
+	if L.annex and #L.annex > 0 then
+		local hallR = L.rooms[L.hallId]
+		local th = themeOf(L, hallR)
+		for _, c in ipairs(L.annex) do
+			B(f, c.x * S, -1, c.y * S, (c.x + 1) * S, 0, (c.y + 1) * S, th.floor, th.fmat, { room = L.hallId })
 		end
 	end
 	-- 천장 (한 장)
@@ -5081,7 +5543,7 @@ return MB
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="12">
+  <Item class="StarterPlayer" referent="15">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <token name="CameraMode">1</token>
@@ -5090,11 +5552,11 @@ return MB
       <float name="CharacterWalkSpeed">11</float>
       <bool name="EnableMouseLockOption">false</bool>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="13">
+    <Item class="StarterPlayerScripts" referent="16">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="14">
+      <Item class="LocalScript" referent="17">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -5113,6 +5575,21 @@ local plr = Players.LocalPlayer
 local Shared = RS:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Grid = require(Shared.Grid)
+local MK = require(Shared.ModelKit)
+
+-- 국어 괴물 3D 모델 원본 (서버가 만든 KorMeshLive 를 기다림)
+do
+	task.spawn(function()
+		local live = RS:WaitForChild("KorMeshLive", 60)
+		if live then
+			MK.korSrc = live
+		end
+		if RunService:IsStudio() then
+			print("[클라] KorMesh 원본:", MK.korSrc and MK.korSrc.Name or "없음")
+		end
+	end)
+end
+
 local Hud = require(script.Hud)
 local MV = require(script.MonsterView)
 local MirrorFx = require(script.MirrorFx)
@@ -5268,6 +5745,20 @@ CAS:BindAction("Shout", function(_, st)
 end, true, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
 CAS:SetTitle("Shout", "선생님!")
 CAS:SetPosition("Shout", UDim2.new(1, -170, 1, -245))
+
+-- Studio 전용 QA 키: K = 국어 괴물 세워 보기, J = 수업 시작 (서버에서도 IsStudio로 막음)
+if RunService:IsStudio() then
+	UIS.InputBegan:Connect(function(inp, gpe)
+		if gpe then
+			return
+		end
+		if inp.KeyCode == Enum.KeyCode.K then
+			Act:FireServer("dev", "kor")
+		elseif inp.KeyCode == Enum.KeyCode.J then
+			Act:FireServer("dev", "class")
+		end
+	end)
+end
 
 UIS.InputBegan:Connect(function(inp, gpe)
 	if gpe then
@@ -5802,7 +6293,7 @@ task.spawn(function()
 end)
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="15">
+        <Item class="ModuleScript" referent="18">
           <Properties>
             <string name="Name">FoldFx</string>
             <string name="Source"><![CDATA[--!nonstrict
@@ -5946,7 +6437,7 @@ return FX
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="19">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[--!nonstrict
@@ -6125,6 +6616,12 @@ function Hud.new(plr)
 	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, self.ruleList)
 	self.ruleOk = new("TextButton", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.new(0, 200, 0, 44), BackgroundColor3 = rgb(130, 20, 20), Text = "알겠습니다", TextColor3 = rgb(255, 255, 255), Font = FONT, TextSize = 20, Modal = true, ZIndex = 42 }, rb)
 	corner(self.ruleOk, 8)
+	-- 키보드로도 닫기 (Enter / Space / 패드 A)
+	game:GetService("UserInputService").InputBegan:Connect(function(inp)
+		if rb.Visible and (inp.KeyCode == Enum.KeyCode.Return or inp.KeyCode == Enum.KeyCode.Space or inp.KeyCode == Enum.KeyCode.ButtonA) then
+			rb.Visible = false
+		end
+	end)
 	self.ruleOk.MouseButton1Click:Connect(function()
 		rb.Visible = false
 	end)
@@ -6272,7 +6769,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="17">
+        <Item class="ModuleScript" referent="20">
           <Properties>
             <string name="Name">MirrorFx</string>
             <string name="Source"><![CDATA[--!nonstrict
@@ -6595,7 +7092,7 @@ return FX
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="18">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">MonsterView</string>
             <string name="Source"><![CDATA[--!nonstrict
@@ -6876,7 +7373,7 @@ return MV
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="19">
+  <Item class="Workspace" referent="22">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>

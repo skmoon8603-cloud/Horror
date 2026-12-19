@@ -174,6 +174,12 @@ function Hud.new(plr)
 	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, self.ruleList)
 	self.ruleOk = new("TextButton", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.new(0, 200, 0, 44), BackgroundColor3 = rgb(130, 20, 20), Text = "알겠습니다", TextColor3 = rgb(255, 255, 255), Font = FONT, TextSize = 20, Modal = true, ZIndex = 42 }, rb)
 	corner(self.ruleOk, 8)
+	-- 키보드로도 닫기 (Enter / Space / 패드 A)
+	game:GetService("UserInputService").InputBegan:Connect(function(inp)
+		if rb.Visible and (inp.KeyCode == Enum.KeyCode.Return or inp.KeyCode == Enum.KeyCode.Space or inp.KeyCode == Enum.KeyCode.ButtonA) then
+			rb.Visible = false
+		end
+	end)
 	self.ruleOk.MouseButton1Click:Connect(function()
 		rb.Visible = false
 	end)

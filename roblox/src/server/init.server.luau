@@ -7,6 +7,19 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 
 local Shared = RS:WaitForChild("Shared")
+-- 국어 괴물 3D 모델: 서버가 KorMeshLive 를 만들어 클라이언트로 복제한다
+task.spawn(function()
+	local ok, model = pcall(function()
+		return require(script.KorMeshBuild).run(require(script.KorMeshData))
+	end)
+	if not ok then
+		warn("[KorMesh] 만들기 실패:", model)
+		model = nil
+	end
+	if RunService:IsStudio() then
+		print("[서버] KorMeshLive:", model and #model:GetChildren() or "실패")
+	end
+end)
 local Config = require(Shared.Config)
 local Grid = require(Shared.Grid)
 local MB = require(script.MapBuilder)
@@ -1528,7 +1541,39 @@ Act.OnServerEvent:Connect(function(plr, kind, arg)
 	if not ps.alive then
 		return
 	end
-	if kind == "leaveLocker" then
+	if kind == "dev" then
+		-- Studio 전용 QA 치트 (서버에서 막음: 게시된 게임에서는 아무것도 안 함)
+		if not RunService:IsStudio() then
+			return
+		end
+		if arg == "kor" then
+			-- 국어 괴물을 30초 동안 가만히 세워 둔다 (모델 확인용)
+			-- 보이는 칸 중 약 14스터드 떨어진 곳 (없으면 가장 가까운 걸을 수 있는 칸)
+			local L = G.L
+			local x, y, best = nil, nil, math.huge
+			for yy = 1, L.H - 2 do
+				for xx = 1, L.W - 2 do
+					if Grid.walkable(L, xx, yy) then
+						local d = horizDist(Grid.toWorld(xx, yy), ps.pos)
+						local score = math.abs(d - 14) + (Grid.los(L, xx, yy, ps.tx, ps.ty) and 0 or 100)
+						if d > 6 and score < best then
+							x, y, best = xx, yy, score
+						end
+					end
+				end
+			end
+			if x then
+				local m = spawnMonster("kor", x, y, "idle")
+				m.data.wakeAt = now() + 30
+				faceTo(m, ps.pos)
+				msg(plr, "[개발] 국어 괴물 소환 (30초 뒤 움직임)")
+			else
+				msg(plr, "[개발] 소환할 자리를 못 찾음")
+			end
+		elseif arg == "class" then
+			startClass()
+		end
+	elseif kind == "leaveLocker" then
 		leaveLocker(ps)
 	elseif kind == "ears" then
 		ps.ears = arg == true

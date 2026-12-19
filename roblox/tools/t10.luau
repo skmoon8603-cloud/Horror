@@ -72,6 +72,12 @@ for f = f0, f0 + 39 do
 			if f == f0 and true then print(f, r.type, string.format("%.2f", frac) .. extra) end
 		end
 	end
-	if not seen[math.floor((info.stairDoor and 0 or 0))] then end
+	-- 갈림길 미로 칸이 전부 이어져 있는지
+	local miss = 0
+	for _, c in L.annex or {} do
+		local k = math.floor((c.y + 0.5) * S / R) * GW + math.floor((c.x + 0.5) * S / R)
+		if not seen[k] then miss += 1 end
+	end
+	if miss > 0 then bad += 1; print("BAD", f, "annex unreachable", miss, "/", #L.annex) end
 end
 print("bad:", bad)
