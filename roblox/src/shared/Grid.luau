@@ -163,8 +163,9 @@ function G.generate(floor, runSeed)
 		doorOpen = false,
 		twist = math.clamp((floor - 1) / 60, 0, 1), -- 깊을수록 뒤틀림
 	}
-	-- 열쇠가 필요한 층인지 (1층, 마지막 층은 항상. 나머지는 약 60%)
-	L.needKey = floor == 1 or floor >= Config.MAX_FLOOR or rng:NextNumber() < 0.6
+	-- 열쇠가 필요한 층인지 (10층부터. 마지막 층은 항상, 나머지는 약 60%. 9층까지는 없음)
+	local keyRoll = rng:NextNumber()
+	L.needKey = floor >= 10 and (floor >= Config.MAX_FLOOR or keyRoll < 0.6)
 	local tiles = table.create(W * H, G.WALL)
 	local roomOf = table.create(W * H, 0)
 	L.tiles = tiles
@@ -196,7 +197,6 @@ function G.generate(floor, runSeed)
 		top = {
 			entry("wc", "화장실", true),
 			entry("class", "1-1", true),
-			entry("office", "교무실", true),
 			entry("bcast", "방송실", true),
 		}
 		bottom = {

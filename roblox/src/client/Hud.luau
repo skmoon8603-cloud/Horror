@@ -144,7 +144,7 @@ function Hud.new(plr)
 	self.locker = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 13 }, gui)
 	new("Frame", { Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(1, 0.22), BackgroundColor3 = rgb(10, 12, 14), BackgroundTransparency = 0.05, BorderSizePixel = 0, ZIndex = 13 }, self.locker)
 	new("Frame", { Position = UDim2.fromScale(0, 0.78), Size = UDim2.fromScale(1, 0.22), BackgroundColor3 = rgb(10, 12, 14), BackgroundTransparency = 0.05, BorderSizePixel = 0, ZIndex = 13 }, self.locker)
-	text(self.locker, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -60), Size = UDim2.new(0.8, 0, 0, 26), Text = "사물함 안. 숨을 죽인다... (다시 누르면 나가기)", ZIndex = 14, max = 18, TextColor3 = rgb(200, 200, 200) })
+	text(self.locker, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -60), Size = UDim2.new(0.8, 0, 0, 26), Text = "사물함 안. 숨을 죽인다... (스페이스바로 나가기)", ZIndex = 14, max = 18, TextColor3 = rgb(200, 200, 200) })
 
 	-- 국어 질문
 	local qz = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.58), Size = UDim2.new(0, 340, 0, 210), BackgroundColor3 = rgb(236, 232, 220), Visible = false, ZIndex = 30 }, gui)
@@ -169,7 +169,7 @@ function Hud.new(plr)
 	stroke(rb, rgb(90, 20, 20), 4)
 	self.ruleBoard = rb
 	self.ruleTitle = text(rb, { Position = UDim2.new(0, 16, 0, 12), Size = UDim2.new(1, -32, 0, 38), TextColor3 = rgb(140, 16, 16), Font = Enum.Font.GothamBlack, ZIndex = 41, max = 30 })
-	text(rb, { Position = UDim2.new(0, 16, 0, 52), Size = UDim2.new(1, -32, 0, 20), Text = "학생들은 아래 교칙을 반드시 지켜야 합니다. 열쇠를 찾아 아래층으로 내려가세요.", TextColor3 = rgb(70, 60, 60), Font = FONT2, ZIndex = 41, max = 15 })
+	text(rb, { Position = UDim2.new(0, 16, 0, 52), Size = UDim2.new(1, -32, 0, 20), Text = "학생들은 아래 교칙을 반드시 지켜야 합니다. 계단으로 아래층에 내려가세요. 계단이 잠겨 있으면 교무실 서랍에서 열쇠를 찾으세요.", TextColor3 = rgb(70, 60, 60), Font = FONT2, ZIndex = 41, max = 15 })
 	self.ruleList = new("ScrollingFrame", { Position = UDim2.new(0, 14, 0, 80), Size = UDim2.new(1, -28, 1, -146), BackgroundTransparency = 1, ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 41, BorderSizePixel = 0 }, rb)
 	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, self.ruleList)
 	self.ruleOk = new("TextButton", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.new(0, 200, 0, 44), BackgroundColor3 = rgb(130, 20, 20), Text = "알겠습니다", TextColor3 = rgb(255, 255, 255), Font = FONT, TextSize = 20, Modal = true, ZIndex = 42 }, rb)

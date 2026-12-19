@@ -360,8 +360,9 @@ function G.generate(floor, runSeed)
 		doorOpen = false,
 		twist = math.clamp((floor - 1) / 60, 0, 1), -- 깊을수록 뒤틀림
 	}
-	-- 열쇠가 필요한 층인지 (1층, 마지막 층은 항상. 나머지는 약 60%)
-	L.needKey = floor == 1 or floor >= Config.MAX_FLOOR or rng:NextNumber() < 0.6
+	-- 열쇠가 필요한 층인지 (10층부터. 마지막 층은 항상, 나머지는 약 60%. 9층까지는 없음)
+	local keyRoll = rng:NextNumber()
+	L.needKey = floor >= 10 and (floor >= Config.MAX_FLOOR or keyRoll < 0.6)
 	local tiles = table.create(W * H, G.WALL)
 	local roomOf = table.create(W * H, 0)
 	L.tiles = tiles
@@ -393,7 +394,6 @@ function G.generate(floor, runSeed)
 		top = {
 			entry("wc", "화장실", true),
 			entry("class", "1-1", true),
-			entry("office", "교무실", true),
 			entry("bcast", "방송실", true),
 		}
 		bottom = {
@@ -3037,6 +3037,17 @@ local function spawnPersistent()
 	end
 end
 
+-- 사물함에서 나가기 (프롬프트 또는 스페이스바)
+local function leaveLocker(ps)
+	local lk = ps.locker
+	if not ps.hidden or not lk or not ps.hrp then
+		return
+	end
+	freeLocker(ps)
+	ps.hrp.Anchored = false
+	ps.char:PivotTo(lk.exitCF)
+end
+
 local function bindPrompts()
 	local info = G.info
 	for i, lk in ipairs(info.lockers) do
@@ -3047,9 +3058,7 @@ local function bindPrompts()
 				return
 			end
 			if ps.hidden and ps.locker == lk then
-				freeLocker(ps)
-				ps.hrp.Anchored = false
-				ps.char:PivotTo(lk.exitCF)
+				leaveLocker(ps)
 			elseif not ps.hidden and lk.occupant == nil then
 				lk.occupant = plr
 				ps.locker = lk
@@ -4101,7 +4110,9 @@ Act.OnServerEvent:Connect(function(plr, kind, arg)
 	if not ps.alive then
 		return
 	end
-	if kind == "ears" then
+	if kind == "leaveLocker" then
+		leaveLocker(ps)
+	elseif kind == "ears" then
 		ps.ears = arg == true
 	elseif kind == "shout" then
 		if now() < (ps.shoutCD or 0) then
@@ -4605,19 +4616,25 @@ local function furnish(f, L, r, rng, info)
 			P(f, V(2.6, 0.4, 1.6), CF(x, 3.1, rz0 + 1.3), rgb(245, 245, 245), MAT.SmoothPlastic, { room = r.id })
 			P(f, V(0.25, 0.9, 0.25), CF(x, 3.6, rz0 + 0.45), rgb(190, 190, 195), MAT.Metal, { room = r.id, nc = true })
 		end
-		-- 칸막이와 변기 칸
-		local nst = math.max(2, math.floor((r.x1 - r.x0 + 1) / 2) - 1)
-		local sw = (rx1 - rx0 - 2) / nst
+		-- 칸막이와 변기 칸: 방 가운데에 두고 서쪽 끝은 비워 둔다
+		-- (문 앞을 막지 않고, 칸 옆으로 돌아서 거울/세면대까지 갈 수 있게)
+		local sx0, sx1 = rx0 + 10, rx1 - 1
+		local sz = cz -- 칸 중심 z
+		local back = sz - inward * 3.5 -- 거울 쪽(칸 뒤)
+		local front = sz + inward * 3.5 -- 문 쪽(칸 문)
+		local nst = math.max(2, math.floor((sx1 - sx0) / 7))
+		local sw = (sx1 - sx0) / nst
 		for i = 0, nst do
-			local x = rx0 + 1 + i * sw
-			P(f, V(0.25, 7.5, 7), CF(x, 3.75, rz1 - 3.5), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
+			local x = sx0 + i * sw
+			P(f, V(0.25, 7.5, 7), CF(x, 3.75, sz), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
 		end
+		P(f, V(sx1 - sx0, 7.5, 0.25), CF((sx0 + sx1) / 2, 3.75, back), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
 		for i = 0, nst - 1 do
-			local x = rx0 + 1 + (i + 0.5) * sw
-			P(f, V(1.6, 1.6, 2.2), CF(x, 0.8, rz1 - 1.6), rgb(240, 240, 240), MAT.SmoothPlastic, { room = r.id })
-			local open = rng:NextNumber() * 1.2
-			local hinge = CF(x - sw / 2 + 0.2, 3.5, rz1 - 7)
-			P(f, V(sw - 0.4, 6.4, 0.2), hinge * CFrame.Angles(0, open, 0) * CF((sw - 0.4) / 2, 0, 0), rgb(120, 140, 150), MAT.SmoothPlastic, { room = r.id })
+			local x = sx0 + (i + 0.5) * sw
+			P(f, V(1.6, 1.6, 2.2), CF(x, 0.8, back + inward * 1.3), rgb(240, 240, 240), MAT.SmoothPlastic, { room = r.id })
+			local open = 0.6 + rng:NextNumber() * 0.8
+			local hinge = CF(x - sw / 2 + 0.2, 3.5, front)
+			P(f, V(sw - 0.4, 6.4, 0.2), hinge * CFrame.Angles(0, open * inward, 0) * CF((sw - 0.4) / 2, 0, 0), rgb(120, 140, 150), MAT.SmoothPlastic, { room = r.id, nc = true })
 		end
 	elseif t == "gym" then
 		for _, side in ipairs({ -1, 1 }) do
@@ -5251,6 +5268,17 @@ CAS:BindAction("Shout", function(_, st)
 end, true, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
 CAS:SetTitle("Shout", "선생님!")
 CAS:SetPosition("Shout", UDim2.new(1, -170, 1, -245))
+
+UIS.InputBegan:Connect(function(inp, gpe)
+	if gpe then
+		return
+	end
+	if inp.KeyCode == Enum.KeyCode.Space or inp.KeyCode == Enum.KeyCode.ButtonA then
+		if plr:GetAttribute("Hidden") == true then
+			Act:FireServer("leaveLocker")
+		end
+	end
+end)
 
 CAS:BindAction("Bandage", function(_, st)
 	if st == Enum.UserInputState.Begin then
@@ -6067,7 +6095,7 @@ function Hud.new(plr)
 	self.locker = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 13 }, gui)
 	new("Frame", { Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(1, 0.22), BackgroundColor3 = rgb(10, 12, 14), BackgroundTransparency = 0.05, BorderSizePixel = 0, ZIndex = 13 }, self.locker)
 	new("Frame", { Position = UDim2.fromScale(0, 0.78), Size = UDim2.fromScale(1, 0.22), BackgroundColor3 = rgb(10, 12, 14), BackgroundTransparency = 0.05, BorderSizePixel = 0, ZIndex = 13 }, self.locker)
-	text(self.locker, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -60), Size = UDim2.new(0.8, 0, 0, 26), Text = "사물함 안. 숨을 죽인다... (다시 누르면 나가기)", ZIndex = 14, max = 18, TextColor3 = rgb(200, 200, 200) })
+	text(self.locker, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -60), Size = UDim2.new(0.8, 0, 0, 26), Text = "사물함 안. 숨을 죽인다... (스페이스바로 나가기)", ZIndex = 14, max = 18, TextColor3 = rgb(200, 200, 200) })
 
 	-- 국어 질문
 	local qz = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.58), Size = UDim2.new(0, 340, 0, 210), BackgroundColor3 = rgb(236, 232, 220), Visible = false, ZIndex = 30 }, gui)
@@ -6092,7 +6120,7 @@ function Hud.new(plr)
 	stroke(rb, rgb(90, 20, 20), 4)
 	self.ruleBoard = rb
 	self.ruleTitle = text(rb, { Position = UDim2.new(0, 16, 0, 12), Size = UDim2.new(1, -32, 0, 38), TextColor3 = rgb(140, 16, 16), Font = Enum.Font.GothamBlack, ZIndex = 41, max = 30 })
-	text(rb, { Position = UDim2.new(0, 16, 0, 52), Size = UDim2.new(1, -32, 0, 20), Text = "학생들은 아래 교칙을 반드시 지켜야 합니다. 열쇠를 찾아 아래층으로 내려가세요.", TextColor3 = rgb(70, 60, 60), Font = FONT2, ZIndex = 41, max = 15 })
+	text(rb, { Position = UDim2.new(0, 16, 0, 52), Size = UDim2.new(1, -32, 0, 20), Text = "학생들은 아래 교칙을 반드시 지켜야 합니다. 계단으로 아래층에 내려가세요. 계단이 잠겨 있으면 교무실 서랍에서 열쇠를 찾으세요.", TextColor3 = rgb(70, 60, 60), Font = FONT2, ZIndex = 41, max = 15 })
 	self.ruleList = new("ScrollingFrame", { Position = UDim2.new(0, 14, 0, 80), Size = UDim2.new(1, -28, 1, -146), BackgroundTransparency = 1, ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 41, BorderSizePixel = 0 }, rb)
 	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, self.ruleList)
 	self.ruleOk = new("TextButton", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.new(0, 200, 0, 44), BackgroundColor3 = rgb(130, 20, 20), Text = "알겠습니다", TextColor3 = rgb(255, 255, 255), Font = FONT, TextSize = 20, Modal = true, ZIndex = 42 }, rb)

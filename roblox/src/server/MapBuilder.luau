@@ -331,19 +331,25 @@ local function furnish(f, L, r, rng, info)
 			P(f, V(2.6, 0.4, 1.6), CF(x, 3.1, rz0 + 1.3), rgb(245, 245, 245), MAT.SmoothPlastic, { room = r.id })
 			P(f, V(0.25, 0.9, 0.25), CF(x, 3.6, rz0 + 0.45), rgb(190, 190, 195), MAT.Metal, { room = r.id, nc = true })
 		end
-		-- 칸막이와 변기 칸
-		local nst = math.max(2, math.floor((r.x1 - r.x0 + 1) / 2) - 1)
-		local sw = (rx1 - rx0 - 2) / nst
+		-- 칸막이와 변기 칸: 방 가운데에 두고 서쪽 끝은 비워 둔다
+		-- (문 앞을 막지 않고, 칸 옆으로 돌아서 거울/세면대까지 갈 수 있게)
+		local sx0, sx1 = rx0 + 10, rx1 - 1
+		local sz = cz -- 칸 중심 z
+		local back = sz - inward * 3.5 -- 거울 쪽(칸 뒤)
+		local front = sz + inward * 3.5 -- 문 쪽(칸 문)
+		local nst = math.max(2, math.floor((sx1 - sx0) / 7))
+		local sw = (sx1 - sx0) / nst
 		for i = 0, nst do
-			local x = rx0 + 1 + i * sw
-			P(f, V(0.25, 7.5, 7), CF(x, 3.75, rz1 - 3.5), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
+			local x = sx0 + i * sw
+			P(f, V(0.25, 7.5, 7), CF(x, 3.75, sz), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
 		end
+		P(f, V(sx1 - sx0, 7.5, 0.25), CF((sx0 + sx1) / 2, 3.75, back), rgb(130, 150, 160), MAT.SmoothPlastic, { room = r.id })
 		for i = 0, nst - 1 do
-			local x = rx0 + 1 + (i + 0.5) * sw
-			P(f, V(1.6, 1.6, 2.2), CF(x, 0.8, rz1 - 1.6), rgb(240, 240, 240), MAT.SmoothPlastic, { room = r.id })
-			local open = rng:NextNumber() * 1.2
-			local hinge = CF(x - sw / 2 + 0.2, 3.5, rz1 - 7)
-			P(f, V(sw - 0.4, 6.4, 0.2), hinge * CFrame.Angles(0, open, 0) * CF((sw - 0.4) / 2, 0, 0), rgb(120, 140, 150), MAT.SmoothPlastic, { room = r.id })
+			local x = sx0 + (i + 0.5) * sw
+			P(f, V(1.6, 1.6, 2.2), CF(x, 0.8, back + inward * 1.3), rgb(240, 240, 240), MAT.SmoothPlastic, { room = r.id })
+			local open = 0.6 + rng:NextNumber() * 0.8
+			local hinge = CF(x - sw / 2 + 0.2, 3.5, front)
+			P(f, V(sw - 0.4, 6.4, 0.2), hinge * CFrame.Angles(0, open * inward, 0) * CF((sw - 0.4) / 2, 0, 0), rgb(120, 140, 150), MAT.SmoothPlastic, { room = r.id, nc = true })
 		end
 	elseif t == "gym" then
 		for _, side in ipairs({ -1, 1 }) do

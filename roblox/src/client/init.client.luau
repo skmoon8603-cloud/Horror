@@ -170,6 +170,17 @@ end, true, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
 CAS:SetTitle("Shout", "선생님!")
 CAS:SetPosition("Shout", UDim2.new(1, -170, 1, -245))
 
+UIS.InputBegan:Connect(function(inp, gpe)
+	if gpe then
+		return
+	end
+	if inp.KeyCode == Enum.KeyCode.Space or inp.KeyCode == Enum.KeyCode.ButtonA then
+		if plr:GetAttribute("Hidden") == true then
+			Act:FireServer("leaveLocker")
+		end
+	end
+end)
+
 CAS:BindAction("Bandage", function(_, st)
 	if st == Enum.UserInputState.Begin then
 		Act:FireServer("bandage")

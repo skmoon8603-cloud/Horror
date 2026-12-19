@@ -455,6 +455,17 @@ local function spawnPersistent()
 	end
 end
 
+-- 사물함에서 나가기 (프롬프트 또는 스페이스바)
+local function leaveLocker(ps)
+	local lk = ps.locker
+	if not ps.hidden or not lk or not ps.hrp then
+		return
+	end
+	freeLocker(ps)
+	ps.hrp.Anchored = false
+	ps.char:PivotTo(lk.exitCF)
+end
+
 local function bindPrompts()
 	local info = G.info
 	for i, lk in ipairs(info.lockers) do
@@ -465,9 +476,7 @@ local function bindPrompts()
 				return
 			end
 			if ps.hidden and ps.locker == lk then
-				freeLocker(ps)
-				ps.hrp.Anchored = false
-				ps.char:PivotTo(lk.exitCF)
+				leaveLocker(ps)
 			elseif not ps.hidden and lk.occupant == nil then
 				lk.occupant = plr
 				ps.locker = lk
@@ -1519,7 +1528,9 @@ Act.OnServerEvent:Connect(function(plr, kind, arg)
 	if not ps.alive then
 		return
 	end
-	if kind == "ears" then
+	if kind == "leaveLocker" then
+		leaveLocker(ps)
+	elseif kind == "ears" then
 		ps.ears = arg == true
 	elseif kind == "shout" then
 		if now() < (ps.shoutCD or 0) then
