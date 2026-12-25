@@ -5,6 +5,7 @@ self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => 
 self.addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin) return;
+  if (u.pathname.includes('/field/')) return; // 다른 게임(끝없는 들판)은 건드리지 않는다
   if (r.mode === 'navigate') { // 화면(index.html)은 새 버전이 있으면 받고, 없으면 저장본
     e.respondWith(fetch(r).then((res) => { const cp = res.clone(); caches.open(C).then((c) => c.put('./', cp)); return res; }).catch(() => caches.match('./')));
     return;

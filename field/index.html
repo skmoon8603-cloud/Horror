@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>끝없는 들판</title>
+<meta name="description" content="끝없는 들판. 낮에는 멀리 서 있다. 밤에는, 아무도 보지 않을 때마다 다가온다. 친구와 같이 할 수 있는 웹 공포게임.">
+<meta property="og:title" content="끝없는 들판"><meta property="og:description" content="밤에는, 아무도 보지 않을 때마다 다가온다.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&display=swap">
+<style>
+/* Bleak dusk field: one palette in every theme, since the scene itself is the page */
+:root{color-scheme:dark;--ink:#dcdcd2;--ember:#b9b08f;--shade:rgba(12,13,12,.66)}
+*{box-sizing:border-box;min-width:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1c1e1d;color:var(--ink);font:17px/1.6 "Gowun Dodum","Malgun Gothic",sans-serif;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.on{text-shadow:0 1px 3px rgba(0,0,0,.75),0 0 14px rgba(0,0,0,.45)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#menu{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;padding:24px clamp(20px,7vw,110px);background:linear-gradient(90deg,rgba(8,9,9,.8),rgba(8,9,9,.4) 48%,transparent 78%);overflow:auto}
+#menu[hidden],#menu [hidden]{display:none!important}
+h1{font:700 clamp(40px,7vw,76px)/1.05 "Gowun Batang",serif;margin:0 0 14px;text-wrap:balance}
+#desc{margin:0 0 24px;max-width:30em}
+#menu button{display:block;width:min(320px,100%);min-height:48px;margin:0 0 10px;padding:8px 18px;border:0;border-radius:5px;background:var(--shade);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+#menu button:hover{background:rgba(52,54,48,.9)}#menu button:focus-visible{outline:3px solid var(--ember);outline-offset:2px}
+#menu #go{background:var(--ember);color:#15150f;font-weight:700}#menu #go:hover{background:#d3cba8}#menu #go:disabled{background:var(--shade);color:var(--ink);cursor:default}
+#nick{width:min(320px,100%);min-height:48px;margin:2px 0 8px;padding:8px 18px;border:0;border-radius:5px;background:rgba(220,220,210,.92);color:#15150f;font:inherit;-webkit-user-select:text;user-select:text}#nick:focus-visible{outline:3px solid var(--ember);outline-offset:2px}#who{margin:0 0 12px;font-size:15px}
+#keys{margin-top:10px;font-size:15px;opacity:.92;max-width:46em}
+</style>
+<div id="menu"><h1 id="ttl" class="on">끝없는 들판</h1><p id="desc" class="on">낮에는 멀리 서 있다. 밤에는, 아무도 보지 않을 때마다 다가온다. 손전등으로 비추면 멈춘다.</p>
+<label for="nick" class="on">별명</label><input id="nick" maxlength="10" autocomplete="off" placeholder="친구에게 보일 이름"><p id="who" class="on" role="status">지금은 혼자 하는 중</p>
+<button id="go" disabled>들판을 불러오는 중…</button><button id="re" hidden>처음부터 다시</button><button id="ql"></button><button id="fp"></button>
+<div id="keys" class="on"></div></div>
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;z-index:2}#hud[hidden]{display:none}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3}#note{position:absolute;left:0;right:0;top:26%;text-align:center;font:700 30px "Gowun Batang",serif;opacity:0}
+#mates{position:absolute;left:clamp(14px,3vw,40px);top:clamp(12px,3vh,32px);white-space:pre-line;font-size:16px}#tags{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden}.tag{position:absolute;left:0;top:0;font-size:15px;white-space:nowrap;opacity:0}
+#ask{position:absolute;left:0;right:0;top:66%;text-align:center;font-size:19px;opacity:0;transition:opacity 2s}
+.pad{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(255,245,220,.5);background:rgba(20,18,10,.35);color:var(--ink);font:16px "Gowun Dodum",sans-serif}
+#stick{left:26px;bottom:30px;width:130px;height:130px}#nub{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:rgba(255,245,220,.55)}
+#bE{right:28px;bottom:96px;width:78px;height:78px}#bJ{right:116px;bottom:34px;width:62px;height:62px}#bM{right:14px;top:12px;width:50px;height:50px;font-size:14px}
+body:not(.touch) .pad{display:none}
+</style>
+<div id="tags"></div><div id="fade"></div><div id="hud" hidden><div id="mates" class="on"></div><div id="ask" class="on"></div><div id="note" class="on"></div>
+<div id="stick" class="pad"><div id="nub"></div></div><button id="bE" class="pad">손전등</button><button id="bJ" class="pad">점프</button><button id="bM" class="pad">메뉴</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<script type="module" src="game.js?v=1"></script>
+</body></html>
