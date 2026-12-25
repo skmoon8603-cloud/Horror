@@ -41,5 +41,11 @@ body:not(.touch) .pad{display:none}
 <div id="tags"></div><div id="fade"></div><div id="hud" hidden><div id="mates" class="on"></div><div id="ask" class="on"></div><div id="note" class="on"></div>
 <div id="stick" class="pad"><div id="nub"></div></div><button id="bE" class="pad">손전등</button><button id="bJ" class="pad">점프</button><button id="bM" class="pad">메뉴</button></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
-<script type="module" src="game.js?v=1"></script>
+<script type="module">
+if(document.createElement('canvas').getContext('webgl2'))await import('./game.js?v=2');
+else{const go=document.getElementById('go'),who=document.getElementById('who');go.textContent='이 브라우저는 3D를 못 쓴다. 크롬으로 열어 줘.';who.textContent='서버와 잇는 중…';
+ const{io}=await import('https://cdn.jsdelivr.net/npm/socket.io-client@4.8.1/dist/socket.io.esm.min.js'),s=io('https://random-football-cflg.onrender.com/field',{auth:{r:(new URLSearchParams(location.search).get('r')||'').slice(0,20)}}),on=new Map,say=()=>who.textContent=`서버 연결됨 · 들판에 ${on.size}명`;
+ s.on('all',l=>{on.clear();for(const[id]of l)on.set(id,1);say()});s.on('p',id=>{on.set(id,1);say()});s.on('gone',id=>{on.delete(id);say()});s.on('connect_error',e=>who.textContent='서버 연결 안 됨: '+e.message);
+ document.getElementById('nick').onchange=e=>s.emit('s',{in:true,act:false,nick:e.target.value})}
+</script>
 </body></html>
